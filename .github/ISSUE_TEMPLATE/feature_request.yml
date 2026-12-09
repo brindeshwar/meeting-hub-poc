@@ -18,13 +18,15 @@ body:
   - type: dropdown
     id: repos
     attributes:
-      label: Which components would change?
+      label: Which parts would change?
       multiple: true
       options:
-        - Meeting hub (poc_mcp)
-        - Slack bot (poc_slack)
-        - Jira Task Service (poc_jira)
-        - Integration contract
+        - Meeting hub (services/hub)
+        - Slack bot (services/slack)
+        - Jira task service (services/jira)
+        - Shared code (packages/common)
+        - Integration contract (docs/INTEGRATION.md)
+        - Setup, CI or Docker
   - type: textarea
     id: alternatives
     attributes:
