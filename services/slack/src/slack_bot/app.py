@@ -110,26 +110,36 @@ def build_http_app(bolt_app: AsyncApp) -> FastAPI:
     return api
 
 
+async def run_socket_mode(settings: Settings) -> None:
+    """Socket Mode. The app is built inside the running loop: the Postgres checkpointer needs one."""
+    assert settings.slack_app_token is not None
+    handler = AsyncSocketModeHandler(
+        build_bolt_app(settings), settings.slack_app_token.get_secret_value()
+    )
+    logger.info("Starting in Socket Mode (meeting hub at %s)", settings.mcp_server_url)
+    await handler.start_async()
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     settings = get_settings()
     setup_tracing(settings, "slack")
-    bolt_app = build_bolt_app(settings)
-    logger.info("Using meeting hub at %s", settings.mcp_server_url)
 
     if settings.slack_mode == "socket":
-        assert settings.slack_app_token is not None
-        handler = AsyncSocketModeHandler(bolt_app, settings.slack_app_token.get_secret_value())
-        logger.info("Starting in Socket Mode")
-        run(handler.start_async())
+        run(run_socket_mode(settings))
     else:
         import uvicorn
 
         logger.info("Starting HTTP mode on %s:%d", settings.host, settings.port)
+        # factory=True: uvicorn builds the app inside its running loop (see run_socket_mode).
         uvicorn.run(
-            build_http_app(bolt_app), host=settings.host, port=settings.port, loop=UVICORN_LOOP
+            lambda: build_http_app(build_bolt_app(settings)),
+            factory=True,
+            host=settings.host,
+            port=settings.port,
+            loop=UVICORN_LOOP,
         )
 
 
