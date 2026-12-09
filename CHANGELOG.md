@@ -66,6 +66,17 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - The hub server runs `build_app()` under uvicorn, so the auth layer can wrap it.
 - Slack: slack-sdk ≥ 3.46.
 
+### Fixed
+- **Due dates:** "by Friday" / "next Tuesday" were sometimes resolved to the wrong day. Extraction now
+  records the spoken phrase (`due_phrase`, never serialized) and `meeting_common.dates` resolves the
+  common forms in code; the prompt also carries a 14-day calendar. `ask_meetings` answers get the
+  matched meetings' stored action items, so they quote resolved dates instead of recomputing them.
+- NVIDIA NIM fallback: `openai/gpt-oss-120b` was retired there (410); the default is now
+  `nvidia/nemotron-3-ultra-550b-a55b`.
+- Scripts and the Streamlit UI read the root `.env`; the Slack bot no longer crashes at start-up when
+  `DATABASE_URL` is set.
+- Slack manifest: the Messages tab allows messaging (DMs to the agent were blocked).
+
 ### Removed
 - **MongoDB Atlas** (`MONGO_URI`, `MONGO_DB`, the collection/index settings, `create_search_indexes.py`,
   `pymongo`, `langgraph-checkpoint-mongodb`) and the stale per-service `.env.example` files.

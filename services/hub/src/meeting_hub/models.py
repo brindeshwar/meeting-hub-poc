@@ -10,6 +10,13 @@ class ActionItem(BaseModel):
     description: str | None = Field(None, description="Extra detail from the discussion.")
     assignee: str | None = Field(None, description="Name or email of the owner, if one was named.")
     due_date: str | None = Field(None, description="Due date as YYYY-MM-DD, if one was stated.")
+    # Extraction only: the transcript's own words for the deadline, so code (not the model) turns
+    # "by Friday" into a date. Never serialized, so it is not part of the contract.
+    due_phrase: str | None = Field(
+        None,
+        exclude=True,
+        description="The exact words from the transcript stating the deadline, e.g. 'by Friday'.",
+    )
 
     @field_validator("summary")
     @classmethod

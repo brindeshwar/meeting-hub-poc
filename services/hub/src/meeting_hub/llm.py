@@ -1,5 +1,5 @@
 import logging
-from datetime import date, timedelta
+from datetime import date
 from typing import Protocol
 
 from langchain_cloudflare import CloudflareWorkersAIEmbeddings
@@ -8,6 +8,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import Runnable
 
 from meeting_common import llm as providers
+from meeting_common.dates import DEADLINE_RULES, apply_deadline_phrases, deadline_context
 from meeting_common.observability import run_config
 from meeting_common.retry import retry_async
 from meeting_hub.config import Settings
@@ -32,7 +33,9 @@ class LLM(Protocol):
 
     async def extract_insights(self, transcript: str, meeting_date: date) -> MeetingInsights: ...
 
-    async def answer(self, question: str, hits: list[SearchHit]) -> str: ...
+    async def answer(self, question: str, hits: list[SearchHit], notes: str = "") -> str:
+        """``notes``: the matched meetings' action items with their resolved due dates."""
+        ...
 
 
 def document_text(title: str, text: str) -> str:
@@ -40,28 +43,25 @@ def document_text(title: str, text: str) -> str:
     return f"{title}\n{text}" if title else text
 
 
-INSIGHTS_PROMPT = """You turn meeting transcripts into structured notes.
+INSIGHTS_PROMPT = (
+    """You turn meeting transcripts into structured notes.
 
-The meeting took place on {meeting_date} ({weekday}). Resolve relative deadlines against that date:
-"end of week" / "by Friday" means {friday}; "next week" means the week starting {next_monday}.
+"""
+    + DEADLINE_RULES
+    + """
 Only include a due date or assignee when the transcript actually states one; otherwise use null.
 Action items must be concrete tasks someone committed to, not general discussion.
 User stories should capture product needs that came up; return an empty list if there were none."""
+)
 
 ANSWER_PROMPT = """You answer questions about past meetings using only the excerpts provided.
 If the excerpts do not contain the answer, say you could not find it in the meeting notes.
-Mention which meeting (by title) an answer comes from. Be concise."""
+Mention which meeting (by title) an answer comes from. Be concise.
+For owners and due dates, use the "Action items" notes when given: their dates are already resolved,
+so quote them exactly and never work a date out from words like "by Friday" in the excerpts."""
 
 
-def insight_dates(meeting_date: date) -> dict[str, str]:
-    friday = meeting_date + timedelta(days=(4 - meeting_date.weekday()) % 7)
-    next_monday = meeting_date + timedelta(days=7 - meeting_date.weekday())
-    return {
-        "meeting_date": meeting_date.isoformat(),
-        "weekday": meeting_date.strftime("%A"),
-        "friday": friday.isoformat(),
-        "next_monday": next_monday.isoformat(),
-    }
+insight_dates = deadline_context  # kept for callers and tests
 
 
 def excerpts_within(hits: list[SearchHit], budget: int) -> str:
@@ -95,7 +95,10 @@ class LangChainLLM:
             [("system", INSIGHTS_PROMPT), ("human", "Transcript:\n{transcript}")]
         )
         answer_prompt = ChatPromptTemplate.from_messages(
-            [("system", ANSWER_PROMPT), ("human", "Excerpts:\n{excerpts}\n\nQuestion: {question}")]
+            [
+                ("system", ANSWER_PROMPT),
+                ("human", "{notes}Excerpts:\n{excerpts}\n\nQuestion: {question}"),
+            ]
         )
         self._extract = insights_prompt | (
             extract
@@ -153,12 +156,17 @@ class LangChainLLM:
             raise LLMError(f"Could not extract meeting insights: {exc}") from exc
         if not isinstance(result, MeetingInsights):
             raise LLMError("The model did not return meeting insights")
+        apply_deadline_phrases(result.action_items, meeting_date)
         return result
 
-    async def answer(self, question: str, hits: list[SearchHit]) -> str:
+    async def answer(self, question: str, hits: list[SearchHit], notes: str = "") -> str:
         try:
             text = await self._answer.ainvoke(
-                {"question": question, "excerpts": excerpts_within(hits, self._context_chars)},
+                {
+                    "question": question,
+                    "excerpts": excerpts_within(hits, self._context_chars),
+                    "notes": f"{notes}\n\n" if notes else "",
+                },
                 config=run_config("answer_question"),
             )
         except Exception as exc:
