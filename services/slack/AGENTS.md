@@ -31,7 +31,8 @@ src/slack_bot/
                  register() wires Bolt (app_mention, message.im, agent_session_stopped, feedback action)
   sessions.py    AgentSession (agents.sessions.setStatus, legacy fallback) and RunRegistry (stop button)
   streaming.py   LimitedStream: task cards + text, 12k-char rollover, 10-min timeout fallback
-  agent.py       MeetingAgent.stream(): streamed Gemini function calling over the hub's MCP tools (max 6 steps)
+  agent.py       MeetingAgent.stream(): LangChain create_agent over the hub's tools; per-thread checkpointer memory
+  mcp_tools.py   the hub's MCP tools as LangChain StructuredTools (our own bridge; adapters need mcp<2)
   hub.py         HubClient: MCP Streamable HTTP client; HubError for tool errors and outages
   formatting.py  Block Kit builders for slash commands, mrkdwn escaping, truncation
   config.py      Settings: the ONLY place env vars are read; validates per-mode requirements
@@ -62,20 +63,23 @@ manifest.yml     Slack app definition (scopes, slash commands, events). Keep it 
   - feedback buttons.
 
   Always finish the stream in `finally`. A status failure must never break an answer.
-- **Rate limits:** `conversations.replies` is capped at 15 messages and 1 call per minute for
-  non-Marketplace distributed apps. Keep `HISTORY_LIMIT` ≤ 15 and treat `ratelimited` as "no history".
+- **Thread memory is the agent's checkpointer**, keyed `team:channel:thread_ts` (`handlers.thread_key`).
+  Don't reintroduce `conversations.replies`: it's rate-limited for non-Marketplace apps and needs the
+  history scopes this app no longer requests.
 - **Don't add `assistant.threads.*` calls:** they're being replaced by `agents.sessions.*`, and
   `assistant_view` is deprecated in February 2027. This app uses `agent_view`.
-- **Gemini 3 thought signatures:** `MeetingAgent.stream` appends every streamed part back to the
-  conversation unchanged. Don't filter or rebuild model parts, or multi-step tool calls break.
-- **Model:** `GEMINI_MODEL` (default `gemini-3.5-flash-lite`) with `GEMINI_THINKING_LEVEL` (default
-  `low`). Never hardcode model IDs elsewhere.
+- **Event contract:** `MeetingAgent.stream` yields `ToolStarted` / `ToolFinished` / `TextDelta`, mapped
+  from LangGraph's `messages` + `updates` stream. Handlers and streaming depend only on these events.
+- **Model:** `CHAT_MODEL` on Groq with NIM fallback (`ModelFallbackMiddleware`), set up in
+  `meeting_common.llm`. Never hardcode model IDs elsewhere. Tool results are truncated
+  (`max_result_chars`) and old ones cleared (`ContextEditingMiddleware`) to stay within Groq's free
+  8K tokens a minute.
 - **Slack limits:** section text ≤ 3000 chars (use `formatting.section`); escape `& < >` in
   user or LLM content with `formatting.escape`; ack slash commands immediately (Bolt requires
   < 3s).
 - **New slash command:** add it in `handlers.py`, `manifest.yml`, the README table and the tests.
-- **Tests:** no network. Use `FakeHub`, `Recorder`, and the scripted `FakeGemini` in
-  `tests/test_agent.py`. Bug fixes include a regression test.
+- **Tests:** no network. Use `FakeHub`, `Recorder`, and the scripted chat models in
+  `tests/test_agent.py` (`ScriptedModel` for tool calls, `StreamingTextModel` for streamed text). Bug fixes include a regression test.
 - **Secrets:** never commit `.env` or `installations/` (OAuth installs contain bot tokens).
   `gitleaks` runs in pre-commit and CI. Read config only via `config.Settings`.
 - **Style:** Python 3.12+, type hints, ruff (line length 100), `logging` not `print`.

@@ -62,7 +62,11 @@ Run pytest **once per project**: each service has its own `tests` package and fa
   the same PR.
 - **Tests:** no network. Every service has fakes for its external systems. Bug fixes include a
   regression test.
-- **Errors:** never swallow errors or return fake fallback results; raise a clear error.
+- **LLMs:** build models only through `meeting_common.llm` (`chat`, `structured`, `chat_models`), which
+  handles the provider fallback and retries, and pass `meeting_common.observability.run_config(...)` to
+  every chain or graph call so tracing works. Never hardcode model IDs outside the settings.
+- **Errors:** never swallow errors or return fake fallback results; raise a clear error. (Falling back to
+  another *provider* for the same request is fine; inventing an answer is not.)
 - **Security:** never commit `.env`, tokens, keys or connection strings. `gitleaks` runs in pre-commit
   and CI. Never put secrets in docs, logs, tests or commit messages.
 - **Style:** Python 3.12+, type hints, Pydantic v2 at boundaries, ruff (line length 100, one config at

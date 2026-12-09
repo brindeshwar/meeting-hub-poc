@@ -29,7 +29,7 @@ src/jira_service/
   api.py        FastAPI routes, X-API-Key check, dependency providers (get_sync_service, get_extractor)
   sync.py       TaskSyncService: one label search → bulk create / partial update; cached assignee lookups; dry run
   jira_api.py   JiraAPI: httpx client for Jira Cloud REST v3 (retry/backoff, bulk create) + to_adf()
-  extractor.py  GeminiExtractor: transcript → ActionItem[] (structured output), date-aware prompt
+  extractor.py  LangGraphExtractor: transcript → ActionItem[]; extract → validate → retry once → finalize
   models.py     ActionItem (shared contract), SyncRequest, TranscriptRequest, TaskResult, SyncResponse
   config.py     Settings: the ONLY place env vars are read; project key is pattern-validated
 tests/          conftest.py (FakeJira over httpx.MockTransport, FakeExtractor); test_sync.py, test_api.py
@@ -60,7 +60,9 @@ main.py         compatibility shim so `uvicorn main:app` still works
 **Efficiency:** keep the call budget in `docs/ARCHITECTURE.md` (one search per request, bulk create,
 cached lookups). Don't add per-item round trips.
 
-**Model:** `GEMINI_MODEL` (default `gemini-3.5-flash-lite`) with `GEMINI_THINKING_LEVEL` (default `low`).
+**Model:** `EXTRACT_MODEL` (Groq `openai/gpt-oss-20b`, JSON-schema structured output) with NVIDIA NIM
+fallback, from `meeting_common.llm`. The graph sends validation problems (duplicates, due dates before
+the meeting) back to the model once, then cleans up rather than failing.
 
 **Tests:** no network. Use `FakeJira` (`tests/conftest.py`), which implements the subset of Jira
 REST v3 we call. Extend it when you call a new endpoint. Bug fixes include a regression test.
@@ -70,7 +72,7 @@ Override FastAPI dependencies via `app.dependency_overrides`.
 `secrets.compare_digest`. `gitleaks` runs in pre-commit and CI.
 
 **Style:** Python 3.12+, type hints, Pydantic v2, ruff (line length 100), `logging` not `print`.
-Endpoints are sync `def` because `JiraAPI` and the Gemini call are sync. FastAPI runs them in a
+Endpoints are sync `def` because `JiraAPI` and the extraction graph are sync. FastAPI runs them in a
 threadpool.
 
 ## 5. Workflow and handoff

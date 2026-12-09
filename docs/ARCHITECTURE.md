@@ -29,8 +29,20 @@ This is the system view. Each service's internals are in its own `docs/ARCHITECT
   tool shows up in Slack, Slackbot and Streamlit without client changes.
 - **The Jira service owns Jira.** It turns action items into tasks idempotently (one label per item)
   and can also extract items from a raw transcript on its own.
-- **The Slack bot owns nothing.** It is a Slack front end: slash commands call hub tools directly; the
-  agent picks hub tools with an LLM and streams its answer into the thread.
+- **The Slack bot owns no meeting data.** It is a Slack front end: slash commands call hub tools
+  directly; the agent picks hub tools with an LLM and streams its answer into the thread. It keeps
+  only its own per-thread conversation memory (a LangGraph checkpointer).
+
+## AI stack (all free tiers)
+
+| Piece | Where | What |
+|---|---|---|
+| Chat models | `packages/common` (`meeting_common.llm`) | Groq `openai/gpt-oss-120b` (agent, answers) and `openai/gpt-oss-20b` (extraction), NVIDIA NIM `gpt-oss-120b` as automatic fallback; backoff retries on 429/5xx |
+| Embeddings | `services/hub` (`llm.py`) | Cloudflare Workers AI `@cf/baai/bge-m3`, 1024 dims |
+| Graphs | hub ingest, Slack agent, Jira extraction | LangGraph (`StateGraph`; `create_agent` for the Slack agent) |
+| Memory | `services/slack` | LangGraph checkpointer per Slack thread (MongoDB or in-memory) |
+| Tracing | `meeting_common.observability` | LangSmith and/or Langfuse, each on when its keys are set |
+| MCP → LangChain | `services/slack` (`mcp_tools.py`) | own bridge; `langchain-mcp-adapters` requires `mcp<2` |
 
 ## Repo layout
 

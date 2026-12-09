@@ -20,6 +20,16 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - **One `.env` at the repo root** for every service, with `.env.example` documenting each variable.
   Blank values now mean "use the default" in every service.
 - `scripts/check.py` runs format, lint and every project's tests.
+- **Free LangChain/LangGraph stack:** Groq `openai/gpt-oss-120b` (agent, answers) and `openai/gpt-oss-20b`
+  (extraction) with NVIDIA NIM `gpt-oss-120b` as automatic fallback, and Cloudflare Workers AI
+  `@cf/baai/bge-m3` embeddings. Every provider retries 429/5xx with backoff.
+- **LangGraph** in all three services: the hub's ingest graph (extract and embed in parallel, then save),
+  the Slack agent (`create_agent` with model-call limit, context editing and provider fallback), and the
+  Jira extraction graph (validate, then one retry with the problems fed back).
+- **Slack agent memory per thread** (LangGraph checkpointer): MongoDB with a 30-day TTL when `MONGO_URI`
+  is set, in-process otherwise.
+- **Tracing** to LangSmith and/or Langfuse, each on when its keys are set.
+- A full free-tier `SETUP.md`.
 - Hub: **Slackbot MCP client support:** human-readable tool titles; `get_latest_meeting` and
   `create_jira_tasks` return native Block Kit in `_meta.slack.blocks`, with a *Preview Jira tasks →
   Create these tickets* confirmation flow through `tool:` buttons.
@@ -41,12 +51,20 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - **BREAKING (Slack app config):** the manifest declares the app as an agent (`agent_view`), adds
   `im:history`, the `message.im` and `agent_session_stopped` events and interactivity. Apply it and
   reinstall.
+- **BREAKING (LLM config):** `GOOGLE_API_KEY` and `GEMINI_*` are gone. Set `GROQ_API_KEY` and/or
+  `NVIDIA_API_KEY`, and `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN` for the hub's embeddings.
+- **BREAKING (data):** embeddings are 1024-dim `bge-m3`. Recreate the vector index
+  (`create_search_indexes.py`) and run `reembed_meetings.py` for existing meetings. The default
+  database is now `meeting_hub`.
+- **BREAKING (Slack app):** renamed *Meeting Hub*; `channels:history` and `groups:history` removed
+  (follow-ups use the agent's memory instead of Slack history). Reinstall from the manifest.
 - Package names: `meeting-hub`, `slack-bot`, `jira-task-service`. Docker images are built from the
   repo root (`docker build -f services/<name>/Dockerfile .`).
 - The hub server runs `build_app()` under uvicorn, so the auth layer can wrap it.
-- Slack: thread history capped at 15 messages; slack-sdk ≥ 3.46.
+- Slack: slack-sdk ≥ 3.46.
 
 ### Removed
 - Slack OAuth installation files and an old `.env` are gone from the history (they were in early
   Slack bot commits; treat those credentials as compromised, see `SECURITY.md`).
 - The unused `httpx2` dev dependency.
+- `google-genai` and all Gemini code (including the Gemini 3 thought-signature handling).

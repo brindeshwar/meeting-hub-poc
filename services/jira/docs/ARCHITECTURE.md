@@ -12,7 +12,7 @@ The request and response contract is in the hub's
 ```
 HTTP ─► api.py ──(Depends)──► TaskSyncService (sync.py) ──► JiraAPI (jira_api.py) ──httpx──► Jira Cloud
             │
-            └──(Depends)──► GeminiExtractor (extractor.py)  [only /tasks/from-transcript]
+            └──(Depends)──► LangGraphExtractor (extractor.py)  [only /tasks/from-transcript]
 ```
 
 `get_sync_service` and `get_extractor` are cached dependency providers, so tests swap them with
@@ -68,7 +68,7 @@ and gateway-level `errorMessage`.
 |---|---|---|
 | `GET /health` | none | liveness |
 | `POST /tasks` | API key (if set) | 1–50 items; used by the hub |
-| `POST /tasks/from-transcript` | API key | `meeting_date` resolves "by Friday" etc.; 502 on extraction failure; 503 without `GOOGLE_API_KEY` |
+| `POST /tasks/from-transcript` | API key | `meeting_date` resolves "by Friday" etc.; 502 on extraction failure; 503 without `GROQ_API_KEY`/`NVIDIA_API_KEY` |
 | `POST /create-jira-tasks` | API key | v1 plain-text body; deprecated |
 
 ## Changes from v1
