@@ -11,7 +11,10 @@ class Settings(BaseSettings):
     """All configuration comes from environment variables (or a local .env file)."""
 
     model_config = SettingsConfigDict(
-        env_file=find_env_file(), extra="ignore", populate_by_name=True
+        env_file=find_env_file(),
+        env_ignore_empty=True,  # a blank value in .env means "use the default"
+        extra="ignore",
+        populate_by_name=True,
     )
 
     google_api_key: SecretStr
