@@ -8,18 +8,17 @@
 
 | Check | State | As of |
 |---|---|---|
-| Tests (common 3, hub 47, slack 40, jira 28) | ✅ passing locally | 2026-12-09 |
+| Tests (common 15, hub 56, slack 42, jira 33) | ✅ passing locally and in CI | 2026-12-09 |
 | Lint / format (ruff, one root config) | ✅ clean | 2026-12-09 |
 | Secret scan over the merged history | ✅ clean (Slack installation files and old `.env` removed) | 2026-12-09 |
-| Docker images (built from the repo root) | ⏳ verified by CI on the first PR | 2026-12-09 |
+| Docker images (built from the repo root) | ✅ build in CI (one required check per service) | 2026-12-09 |
 | Live LLM / Atlas / Jira / Slack | ⛔ not verified: new free-tier accounts being set up | 2026-12-09 |
 
 ## Known issues / blockers
 
 1. **No live credentials yet.** Accounts (Groq, NVIDIA, Cloudflare, Atlas, Jira, Slack, tracing) are
    being created; values go in the root `.env` (see `SETUP.md`).
-2. **The code still calls Gemini.** The move to the free LangChain stack is the next PR (Backlog #1).
-3. **Old credentials are compromised:** the first Slack app's tokens and the Google key that were in
+2. **Old credentials are compromised:** the first Slack app's tokens and the Google key that were in
    early Slack bot commits. Revoke them (delete the old Slack app) even though the files are gone from
    this repo's history.
 
@@ -27,9 +26,9 @@
 
 | # | Item | Notes |
 |---|---|---|
-| 1 | Free LangChain/LangGraph stack | Groq `gpt-oss-120b`/`20b` + NVIDIA NIM fallback + Cloudflare `bge-m3` embeddings; LangGraph ingest/extraction/agent; MongoDB checkpointer; LangSmith + Langfuse |
-| 2 | Evaluation datasets + `run_evals.py`, end-to-end test, `SETUP.md` | |
-| 3 | Live end-to-end run | ingest → ask → `create_jira_tasks` dry run → Slack |
+| 1 | Live end-to-end run | keys in `.env` → Groq/NIM/Cloudflare smoke test → ingest → ask → `create_jira_tasks` dry run → Slack |
+| 2 | Evaluation datasets + `run_evals.py` (LangSmith/Langfuse experiments), end-to-end test | |
+| 3 | Chunked extraction for very long transcripts | Groq's free 8K tokens/minute; today a long transcript falls through to NIM |
 | 4 | Pagination / date filters for `list_meetings`; speaker filter in `search_meetings` | carried over from the hub |
 | 5 | Delete-meeting tool | needs a confirmation pattern for agents |
 
@@ -41,9 +40,31 @@
 | 2026-12-09 | Services stay separate packages in a uv workspace, talking only through `docs/INTEGRATION.md` | each still runs and deploys on its own; the contract keeps the boundaries honest | one package (would blur the hub/Slack/Jira boundaries) |
 | 2026-12-09 | One root `.env`; service-only names get a prefix | shared secrets written once; no `HOST`/`PORT` clash | one `.env` per service |
 | 2026-12-09 | Remove the leaked Slack files from history during the import | the new repo is public; rotation is still required because the old repo and clones keep them | import history as-is |
+| 2026-12-09 | Free stack: Groq `gpt-oss-120b`/`20b`, NVIDIA NIM fallback, Cloudflare `bge-m3` (1024) | everything free; Groq is fast with documented limits; NIM's 429s are common but don't count against its quota, so it is a good retrying fallback; Cloudflare doesn't train on data. Mistral needs payment; Gemini is reserved for other projects | Mistral, Gemini, OpenRouter free models (50 requests/day) |
+| 2026-12-09 | NIM through `ChatOpenAI` (OpenAI-compatible endpoint), not `langchain-nvidia-ai-endpoints` | typed errors and the OpenAI SDK's backoff (honours `retry-after`); the NVIDIA client raises bare `Exception`s and doesn't retry | `ChatNVIDIA` |
+| 2026-12-09 | Our own MCP → LangChain tool bridge (`services/slack/mcp_tools.py`) | every `langchain-mcp-adapters` release requires `mcp<2` (0.3.1 even fails to import with mcp 2); ~50 lines on our `HubSession` | downgrade mcp to 1.x |
+| 2026-12-09 | Slack thread memory is a LangGraph checkpointer, not `conversations.replies` | no rate-limited history calls, no channel history scopes, the agent also remembers its tool results; MongoDB with a 30-day TTL | keep reading Slack history |
+| 2026-12-09 | Keep the hub's own async MongoDB store (server-side `$rankFusion`) instead of `langchain-mongodb`'s retrievers | `MongoDBAtlasHybridSearchRetriever` fuses client-side on sync pymongo and would embed the query itself; ours is async, already tested, and fuses in the database. `langchain-mongodb` is used where it fits: the checkpointer | swap the store to `MongoDBAtlasVectorSearch` |
+| 2026-12-09 | LangSmith and Langfuse both supported, each on only when its keys are set | user wanted both; switching is just `.env` | pick one |
 | 2026-12-09 | Tests run once per project | each service has its own `tests` package and fakes; renaming them all would churn every test file | one pytest run with renamed test packages |
 
 ## Handoff log
+
+### 2026-12-09: Claude (Opus 5.5) · Free LangChain/LangGraph stack
+**Changed:** Gemini removed everywhere. `packages/common` builds Groq-first chat models with NIM fallback
+and retries, plus LangSmith/Langfuse tracing. Hub: `LangChainLLM` (Cloudflare bge-m3 embeddings,
+structured extraction, budgeted answers) and a LangGraph ingest graph. Slack: `create_agent` with
+fallback/limit/context-editing middleware, own MCP tool bridge, checkpointer memory per thread
+(replaces Slack history; scopes trimmed, app renamed Meeting Hub). Jira: LangGraph extraction with one
+feedback retry.
+
+**Verified:** all suites pass with fake models (fallback order, retries on 429, step limit, thread memory,
+truncation, extraction retry).
+
+**Not verified:** live calls to Groq, NIM and Cloudflare (no keys yet), Atlas with 1024-dim indexes,
+traces in LangSmith/Langfuse, the renamed Slack app.
+
+**Next:** paste keys into `.env` (see `SETUP.md`), run the smoke tests in `SETUP.md`, then Backlog #2.
 
 ### 2026-12-09: Claude (Opus 5.5) · Merge into one repo
 **Changed:** imported `poc_mcp`, `poc_slack` and `poc_jira` into `services/` with `git filter-repo`

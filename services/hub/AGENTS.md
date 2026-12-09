@@ -32,9 +32,9 @@ Read next: `docs/ARCHITECTURE.md` (how this service works), the root
 src/meeting_hub/
   server.py       MCP tool definitions only (thin). create_server(service), build_service(settings), main()
                   (host/port are passed to `run()`, not the constructor, in mcp 2.x)
-  service.py      MeetingService: all business logic. Must NOT import mcp.
+  service.py      MeetingService: all business logic (ingest runs as a LangGraph graph). Must NOT import mcp.
   store.py        MeetingStore protocol + MongoStore ($rankFusion hybrid search) + InMemoryStore (same fusion)
-  llm.py          LLM protocol + GeminiLLM (embeddings, structured extraction, answers)
+  llm.py          LLM protocol + LangChainLLM (Cloudflare embeddings; Groq/NIM extraction and answers)
   chunking.py     transcript → utterances → ~800-char chunks (pure functions)
   jira_client.py  JiraServiceClient (httpx) → Jira service POST /tasks
   client.py       tiny MCP client (Streamlit + seed script)
@@ -72,19 +72,20 @@ tests/            conftest.py (FakeLLM, fixtures), unit + in-memory MCP end-to-e
 - Adding a new tool or optional parameter is not breaking; still document it in `INTEGRATION.md`.
 
 **Data**
-- Embedding model and dimensions (`gemini-embedding-2`, 768) must match the Atlas index. Changing the
+- Embedding model and dimensions (`@cf/baai/bge-m3`, 1024) must match the Atlas index. Changing the
   model means running `scripts/reembed_meetings.py` (vector spaces are incompatible across models);
   changing dimensions also means recreating the vector index. Record it in the decision log.
-- `gemini-embedding-2` takes **no `task_type`**. Use the `document_text` / `query_text` prefixes in
-  `llm.py`.
-- Model defaults live in `config.py` (`gemini-3.5-flash-lite`; thinking `low` for extraction,
-  `minimal` for answers). Never hardcode model IDs elsewhere.
+- Model defaults live in `meeting_common.llm.LLMSettings` (`CHAT_MODEL` gpt-oss-120b for answers,
+  `EXTRACT_MODEL` gpt-oss-20b for extraction, NIM fallback) and `config.py` (embeddings). Never
+  hardcode model IDs elsewhere. Every LLM call passes `run_config(...)` so it is traced.
+- Mind the free-tier budgets: Groq allows 8K tokens a minute, so answer context is capped by
+  `ANSWER_CONTEXT_CHARS`.
 - Keep search efficient: chunks carry `meeting_title`, so search must not query meetings per hit (a
   test enforces it).
 
 **Tests**
-- No network in tests: no real Gemini, MongoDB, Jira or HTTP. Use `FakeLLM`, `InMemoryStore`, and
-  `httpx.MockTransport`.
+- No network in tests: no real LLM, embeddings, MongoDB, Jira or HTTP. Use `FakeLLM`, `InMemoryStore`,
+  `httpx.MockTransport`, and LangChain fakes (`GenericFakeChatModel`, `RunnableLambda`) for `LangChainLLM`.
 - Every bug fix comes with a test that fails without the fix.
 - MCP-level behaviour is tested with `async with mcp.Client(create_server(service)) as client:`
   (mcp 2.x connects to an `MCPServer` instance in-process).

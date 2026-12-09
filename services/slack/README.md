@@ -15,9 +15,9 @@ Slack ──► this bot ──MCP (HTTP)──► Meeting hub ──► MongoDB
 
 | In Slack | What happens |
 |---|---|
-| `@ListenLoom who owns the rollback plan?` | A Gemini agent picks hub tools (`ask_meetings`, `get_latest_meeting`, …), calls them, and answers in the thread |
-| A direct message to ListenLoom | Same agent, in the app's Messages tab (Slack's Agent messaging experience), replying in a thread |
-| `@ListenLoom create Jira tasks for the last meeting` | The agent calls `create_jira_tasks` (it only does this when explicitly asked) |
+| `@Meeting Hub who owns the rollback plan?` | A LangGraph agent picks hub tools (`ask_meetings`, `get_latest_meeting`, …), calls them, and answers in the thread |
+| A direct message to Meeting Hub | Same agent, in the app's Messages tab (Slack's Agent messaging experience), replying in a thread |
+| `@Meeting Hub create Jira tasks for the last meeting` | The agent calls `create_jira_tasks` (it only does this when explicitly asked) |
 | `/lastmeetingsummary` | Summary of the most recent meeting |
 | `/lastmeetingtodo` | Action items with owner and due date |
 | `/lastmeetinguserstory` | User stories that came up |
@@ -30,10 +30,11 @@ Answers use Slack's current agent features (November 2026 platform):
 - **Streamed answers** that appear as they're generated. Each tool call shows as a **task card**
   ("Searching meetings" → complete / error).
 - **Feedback buttons** (👍 / 👎) under every answer.
-- **Thread follow-ups:** in a thread, the bot reads the earlier messages, so "and who owns that?" works.
+- **Thread follow-ups:** the agent remembers each thread's conversation (LangGraph checkpointer, in
+  MongoDB when `MONGO_URI` is set), so "and who owns that?" works.
 
-Errors are shown as friendly messages, and details go to the log, not the channel. Model:
-`gemini-3.5-flash-lite`.
+Errors are shown as friendly messages, and details go to the log, not the channel. Model: Groq
+`gpt-oss-120b`, with NVIDIA NIM as automatic fallback (both free).
 
 > **Slackbot can also use the meeting hub directly**, through Slack's Slackbot MCP client. See the hub
 > README, *Use it from Slackbot*. The commented `mcp_servers` block in `manifest.yml` is ready for it.
@@ -43,7 +44,7 @@ Errors are shown as friendly messages, and details go to the log, not the channe
 1. **Create the Slack app** from [`manifest.yml`](manifest.yml): <https://api.slack.com/apps> → *Create
    New App* → *From a manifest*. It declares the app as an **agent** (`agent_view`), and sets:
    - scopes: `app_mentions:read`, `chat:write`, `commands`; `assistant:write`, which Slack adds for agents;
-     and the optional `channels:history`, `groups:history`, `im:history`;
+     and the optional `im:history` (for DMs);
    - the slash commands;
    - the events `app_mention`, `message.im` and `agent_session_stopped`;
    - interactivity, for the feedback buttons.
@@ -59,9 +60,8 @@ Errors are shown as friendly messages, and details go to the log, not the channe
      `./installations/` (gitignored).
    - **Distribution rules:** Slack's API terms (2025) make the **Slack Marketplace the only channel for
      commercial distribution**, and Socket Mode apps can't be listed there. Apps installed on other
-     workspaces without a Marketplace listing get a strict `conversations.replies` limit: 1 call per minute,
-     15 messages. The bot already requests at most 15 and skips history when rate-limited. Internal apps,
-     installed only in your own workspace, aren't affected.
+     workspaces without a Marketplace listing get strict history rate limits; this bot doesn't read
+     channel history at all (thread memory is its own).
 3. **Configure and run** (requires [uv](https://docs.astral.sh/uv/), Python 3.12+, and the meeting hub
    running):
 
@@ -84,7 +84,8 @@ src/slack_bot/
   handlers.py    slash commands + @mention logic (plain functions, unit-tested)
   sessions.py    agent session status + stop-button cancellation
   streaming.py   streamed answers with task cards, respecting Slack's limits
-  agent.py       streamed Gemini function calling over the hub's MCP tools
+  agent.py       LangGraph agent (create_agent) over the hub's MCP tools, with thread memory
+  mcp_tools.py   MCP tools → LangChain tools
   hub.py         MCP client for the meeting hub
   formatting.py  Block Kit builders for slash commands
   config.py      settings from environment / .env

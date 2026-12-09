@@ -34,7 +34,7 @@ own with a raw transcript.
 |---|---|---|---|
 | `GET` | `/health` | | Liveness check |
 | `POST` | `/tasks` | `{action_items: [...], meeting_id?, meeting_title?, dry_run?}` | Sync structured action items (used by the hub) |
-| `POST` | `/tasks/from-transcript` | `{transcript, meeting_title?, meeting_date?, dry_run?}` | Extract with Gemini, then sync |
+| `POST` | `/tasks/from-transcript` | `{transcript, meeting_title?, meeting_date?, dry_run?}` | Extract with the LLM (LangGraph, Groq/NIM), then sync |
 | `POST` | `/create-jira-tasks` | plain text | v1 endpoint, kept for compatibility |
 
 An action item is `{summary, description?, assignee?, due_date? (YYYY-MM-DD)}`. Interactive docs are
@@ -70,7 +70,7 @@ src/jira_service/
   api.py        FastAPI routes, API-key check, dependency wiring
   sync.py       create-or-update logic (labels, assignee resolution, dry run)
   jira_api.py   thin Jira Cloud REST v3 client (httpx) + ADF helper
-  extractor.py  Gemini structured-output extraction
+  extractor.py  LangGraph extraction graph (extract → validate → retry once)
   models.py     request/response schemas
   config.py     settings from environment / .env
 ```

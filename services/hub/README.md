@@ -5,7 +5,8 @@ Part of the [Meeting Hub POC](../../README.md) repo · [CI](https://github.com/b
 An [MCP](https://modelcontextprotocol.io) server at the center of this repo's three services. It
 stores meeting transcripts, generates a summary, action items and user stories for each one, answers
 questions with hybrid semantic + keyword search (RAG), and hands action items to Jira. It runs on
-`gemini-3.5-flash-lite` and `gemini-embedding-2`.
+free tiers: Groq `gpt-oss` (NVIDIA NIM as fallback) on LangChain/LangGraph, and Cloudflare
+Workers AI `bge-m3` embeddings.
 
 ```
            ┌──────────────── Meeting hub (this repo, MCP over HTTP) ────────────────┐
@@ -15,7 +16,7 @@ Any MCP   ─┘                                                                
 client     └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-- [Slack bot](../slack): Slash commands and a Gemini agent
+- [Slack bot](../slack): Slash commands and a LangGraph agent
   that calls these tools.
 - [Jira task service](../jira): FastAPI service that creates or updates Jira tasks, without duplicates.
 - `streamlit_app.py` (here): web UI. It is a real MCP client too, not a shortcut into the code.
@@ -68,8 +69,9 @@ restart, but the whole stack works.
 
 **Atlas setup (once):** create the vector and full-text indexes with
 `uv run python services/hub/scripts/create_search_indexes.py`, then wait until Atlas shows both as READY.
-Upgrading from v0.2 (`gemini-embedding-001`)? Also run `uv run python services/hub/scripts/reembed_meetings.py`,
-which rebuilds embeddings from stored transcripts. The vector index covers `embedding` (768-dim, cosine) and `meeting_id`
+Upgrading from v0.3 (Gemini embeddings, 768 dims)? Drop the old vector index, recreate both, then run
+`uv run python services/hub/scripts/reembed_meetings.py`,
+which rebuilds embeddings from stored transcripts. The vector index covers `embedding` (1024-dim, cosine) and `meeting_id`
 as a filter.
 
 **Inspect with the MCP Inspector:** `npx @modelcontextprotocol/inspector`, then connect to
@@ -84,7 +86,7 @@ uv run pytest services/hub   # fake LLM + in-memory store; includes end-to-end M
 ## Design notes
 
 - **Layers:** `server.py` (MCP tools only) → `service.py` (business logic, no MCP code) →
-  `store.py` (`MongoStore` / `InMemoryStore`) and `llm.py` (`GeminiLLM`). Each layer has a small
+  `store.py` (`MongoStore` / `InMemoryStore`) and `llm.py` (`LangChainLLM`). Each layer has a small
   protocol, so tests swap in fakes.
 - **One database connection** for the process, made lazily. v1 opened a new event loop and connection
   per query.
@@ -100,7 +102,7 @@ src/meeting_hub/
   server.py      MCPServer (mcp 2.x) and tool definitions; `main()` entry point
   service.py     ingest / search / ask / Jira hand-off
   store.py       MongoDB Atlas + in-memory stores
-  llm.py         Gemini embeddings, structured extraction, answers
+  llm.py         embeddings (Cloudflare), structured extraction and answers (Groq/NIM)
   chunking.py    transcript parsing and chunking
   jira_client.py HTTP client for the Jira Task Service
   client.py      small MCP client used by Streamlit and the seed script

@@ -12,10 +12,10 @@ structured results are unchanged from 0.2. Breaking changes bump this and must b
 
 | Component | Folder | Default address | Talks to |
 |---|---|---|---|
-| Meeting hub (MCP, Streamable HTTP) | `services/hub` | `http://127.0.0.1:8001/mcp` | MongoDB, Gemini, Jira service |
+| Meeting hub (MCP, Streamable HTTP) | `services/hub` | `http://127.0.0.1:8001/mcp` | MongoDB, Groq/NIM, Cloudflare, Jira service |
 | Streamlit UI | `services/hub` | `http://127.0.0.1:8501` | hub (MCP) |
-| Jira Task Service (HTTP/JSON) | `services/jira` | `http://127.0.0.1:8000` | Jira Cloud, Gemini |
-| Slack bot | `services/slack` | Socket Mode (no port) or `:3000` in HTTP mode | Slack, hub (MCP), Gemini |
+| Jira Task Service (HTTP/JSON) | `services/jira` | `http://127.0.0.1:8000` | Jira Cloud, Groq/NIM |
+| Slack bot | `services/slack` | Socket Mode (no port) or `:3000` in HTTP mode | Slack, hub (MCP), Groq/NIM, MongoDB (agent memory, optional) |
 
 **Start order for local development:** Jira service → hub → Slack bot / Streamlit.
 
@@ -130,7 +130,8 @@ JiraSyncResult{ message: str, results: [{summary, status, jira_key?, jira_url?, 
 | `ingest_meeting` | agent | Add meeting tab, seed script |
 
 The Slack agent discovers tools at runtime (`list_tools`), so **new tools appear in Slack
-automatically**. Their docstrings are the descriptions Gemini reads, so write them for an LLM.
+automatically**. Their docstrings are the descriptions the model reads, so write them for an LLM. Their
+`title`s become task-card titles for tools the bot doesn't know by name.
 
 ## Change procedure
 

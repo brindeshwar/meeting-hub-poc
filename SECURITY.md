@@ -12,7 +12,8 @@ Only the latest release on `main` receives fixes.
 
 ## Handling secrets
 
-The services use API keys and tokens (LLM providers, MongoDB Atlas, Jira, Slack, tracing).
+The services use API keys and tokens (Groq, NVIDIA, Cloudflare, MongoDB Atlas, Jira, Slack, and
+optionally LangSmith/Langfuse).
 
 - Secrets live only in the repo-root `.env` (gitignored) or in your deployment's secret store.
   `.env.example` lists variable **names** only. In Docker, `compose.yaml` passes each container only
@@ -53,7 +54,19 @@ in that `.env`. The current setup uses a new Slack app and new keys.
 
 Slack's API Terms (May and October 2025) restrict how apps store, use and share data from Slack APIs:
 
-- The bot sends the current question (and, for follow-ups, the earlier turns of that thread) to the
-  configured LLM provider as part of the request.
-- Prefer providers that don't train on API data, or keep the bot internal to your own workspace.
+- **The bot stores its own thread conversations** (the questions people asked it, tool results and its
+  answers) as LangGraph checkpoints, so follow-ups have context. With `MONGO_URI` set they're kept in
+  MongoDB (`meeting_hub_agent`) and **expire after 30 days** (`AGENT_MEMORY_TTL_DAYS`); otherwise they
+  live in memory until the bot restarts. It doesn't read or store other channel messages.
+- Each question and that thread's context are sent to the LLM providers (Groq, and NVIDIA NIM on
+  fallback). Turn on Groq's zero data retention in its console. Keep the bot internal to your own
+  workspace unless you've checked each provider's terms for other organisations' data.
 - **Commercial distribution** of a Slack app is only allowed through the Slack Marketplace.
+
+## LLM providers and tracing
+
+- Meeting transcripts and questions go to Groq (and to NVIDIA NIM when Groq fails); transcript chunks go
+  to Cloudflare Workers AI for embeddings. Cloudflare doesn't train on customer data; enable zero data
+  retention in the Groq console.
+- LangSmith and Langfuse, when their keys are set, receive full prompts and outputs (transcripts
+  included). Leave them off for real meetings unless that's acceptable.
