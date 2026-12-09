@@ -1,18 +1,16 @@
 # Jira Task Service
 
-[![CI](https://github.com/brindeshwar/poc_jira/actions/workflows/ci.yml/badge.svg)](https://github.com/brindeshwar/poc_jira/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+Part of the [Meeting Hub POC](../../README.md) repo · [CI](https://github.com/brindeshwar/meeting-hub-poc/actions/workflows/ci.yml) · [MIT](../../LICENSE)
 
-Small FastAPI service that turns meeting action items into Jira Cloud tasks. It is one of three
-connected projects:
+Small FastAPI service that turns meeting action items into Jira Cloud tasks. It is one of the three
+services in this repo:
 
 ```
 Slack bot ──MCP──► Meeting hub (MCP server) ──HTTP──► Jira Task Service ──REST v3──► Jira Cloud
 Streamlit ──MCP──┘
 ```
 
-The [meeting hub](https://github.com/brindeshwar/poc_mcp) extracts action items when a meeting is
+The [meeting hub](../hub) extracts action items when a meeting is
 ingested and sends them here when someone asks for Jira tickets. The service can also be used on its
 own with a raw transcript.
 
@@ -44,10 +42,10 @@ at `http://127.0.0.1:8000/docs`.
 
 ## Run it
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+.
+Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+. From the repo root (configuration lives
+in the root `.env`, see [`SETUP.md`](../../SETUP.md)):
 
 ```bash
-cp .env.example .env      # fill in Jira + Google credentials
 uv sync
 uv run jira-task-service  # http://127.0.0.1:8000
 ```
@@ -62,8 +60,7 @@ curl -X POST localhost:8000/tasks -H "Content-Type: application/json" \
 ## Tests
 
 ```bash
-uv run pytest       # uses an in-memory fake of the Jira REST API; no network or credentials
-uv run ruff check .
+uv run pytest services/jira   # in-memory fake of the Jira REST API; no network or credentials
 ```
 
 ## Layout
@@ -81,7 +78,7 @@ src/jira_service/
 ## Docker
 
 ```bash
-docker build -t jira-task-service .
+docker build -f services/jira/Dockerfile -t jira-task-service .   # from the repo root
 docker run --env-file .env -p 8000:8000 jira-task-service
 ```
 
@@ -91,10 +88,6 @@ docker run --env-file .env -p 8000:8000 jira-task-service
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | Rules, invariants and commands for coding agents and contributors (`CLAUDE.md` imports it) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Sync algorithm, Jira API usage, endpoints |
-| [`docs/STATUS.md`](docs/STATUS.md) | Health, known issues, backlog, decisions, handoff log |
-| [Integration contract](https://github.com/brindeshwar/poc_mcp/blob/main/docs/INTEGRATION.md) | The `/tasks` contract and `ActionItem` schema (lives in the hub repo) |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) | Process |
-
-## License
-
-[MIT](LICENSE) © Brindeshwar Sharma
+| [`docs/STATUS.md`](../../docs/STATUS.md) | Health, known issues, backlog, decisions, handoff log (this service's history up to v0.3: [`docs/STATUS.md`](docs/STATUS.md)) |
+| [`docs/INTEGRATION.md`](../../docs/INTEGRATION.md) | The `/tasks` contract and `ActionItem` schema |
+| [`CONTRIBUTING.md`](../../CONTRIBUTING.md) · [`SECURITY.md`](../../SECURITY.md) · [`CHANGELOG.md`](../../CHANGELOG.md) | Process |

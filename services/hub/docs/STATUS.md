@@ -1,5 +1,9 @@
 # Project Status: Meeting Hub
 
+> **History.** This status file covers this service up to `hub-v0.3.0`, from before it moved into
+> this repo. Its decision log still explains past choices. Current status, backlog and handoffs:
+> [root `docs/STATUS.md`](../../../docs/STATUS.md).
+
 > Living document. **Every agent or person updates this at the end of a work session** (see
 > `AGENTS.md` §6). Newest handoff entry goes on top. Keep it honest and short.
 

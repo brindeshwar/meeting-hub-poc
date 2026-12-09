@@ -1,9 +1,14 @@
 # Changelog
 
+> **History.** This is the changelog of this service up to `jira-v0.3.0`, from before it moved into
+> this repo. New changes go in the [root `CHANGELOG.md`](../../CHANGELOG.md).
+
 All notable changes to this project are documented here. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
+
+Moved to the [root `CHANGELOG.md`](../../CHANGELOG.md).
 
 ## [0.3.0] - 2026-10-13
 

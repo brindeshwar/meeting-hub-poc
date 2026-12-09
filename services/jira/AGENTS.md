@@ -1,38 +1,26 @@
-# AGENTS.md: Jira Task Service
+# AGENTS.md: Jira Task Service (`services/jira`)
 
-Instructions for **any** coding agent (Claude Code, Codex, Cursor, Copilot, Gemini CLI, Aider, …) and
-for humans. This file is the source of truth for working in this repo. `CLAUDE.md` only adds to it.
+Rules for working on this service. The repo-wide rules, commands and workflow are in the
+[root `AGENTS.md`](../../AGENTS.md); read it first. `CLAUDE.md` only adds to these files.
 
-## 1. What this repo is
+## 1. What this service is
 
-A small FastAPI service that turns meeting action items into Jira Cloud tasks **idempotently**. It is
-one of three repos:
+A small FastAPI service that turns meeting action items into Jira Cloud tasks **idempotently**. The
+hub is its main caller (`POST /tasks`); it can also extract items from a raw transcript itself.
 
-```
-poc_slack ──MCP──► poc_mcp (meeting hub) ──HTTP POST /tasks──► poc_jira (THIS REPO) ──REST v3──► Jira Cloud
-```
+Read next: `docs/ARCHITECTURE.md` (how this service works), the root
+[`docs/INTEGRATION.md`](../../docs/INTEGRATION.md) (the contract with the other services) and
+[`docs/STATUS.md`](../../docs/STATUS.md) (current state and handoffs).
 
-| Repo | Local path | Role |
-|---|---|---|
-| `poc_jira` | `../poc_jira/jira_task_creator` | Jira Task Service (this repo): github.com/brindeshwar/poc_jira |
-| `poc_mcp` | `../../poc_mcp` | MCP hub; the main caller. **Owns the integration contract:** `../../poc_mcp/docs/INTEGRATION.md` |
-| `poc_slack` | `../../poc_slack` | Slack bot (reaches this service only through the hub) |
-
-Read next: `docs/ARCHITECTURE.md` (sync algorithm, Jira API usage), `docs/STATUS.md` (state, backlog,
-**handoff log**), and the hub's `INTEGRATION.md` (the `/tasks` contract and `ActionItem` schema).
-
-## 2. Commands
+## 2. Commands (from the repo root)
 
 | Task | Command |
 |---|---|
-| Install | `uv sync` |
 | Run | `uv run jira-task-service` (http://127.0.0.1:8000, docs at `/docs`) |
-| Tests | `uv run pytest` |
-| Lint / format | `uv run ruff check .` / `uv run ruff format .` |
-| Pre-commit | `uv run pre-commit run --all-files` |
-| Docker | `docker build -t jira-task-service .` |
+| Tests | `uv run pytest services/jira` |
+| Docker | `docker build -f services/jira/Dockerfile .` |
 
-**Definition of done:** `uv run ruff format . && uv run ruff check . && uv run pytest` passes.
+**Definition of done:** `uv run python scripts/check.py` passes.
 
 ## 3. Repo map
 
@@ -64,8 +52,8 @@ main.py         compatibility shim so `uvicorn main:app` still works
    just that item (`status: failed`, with Jira's message). The request still returns 200 with
    per-item results.
 6. **Contract.** `ActionItem`, `SyncRequest` and `SyncResponse` are defined in the hub's
-   `INTEGRATION.md` and mirrored in `poc_mcp/src/meeting_hub/models.py`. Change them only together
-   with that doc, the hub, and a BREAKING changelog entry.
+   `INTEGRATION.md` and mirrored in `services/hub/src/meeting_hub/models.py`. Change them only
+   together with that doc, the hub, and a BREAKING changelog entry.
 7. **Jira API v3** uses Atlassian Document Format for descriptions (`to_adf`) and
    `POST /search/jql` for search (the old `/search` endpoint is removed in Jira Cloud).
 
@@ -85,24 +73,12 @@ Override FastAPI dependencies via `app.dependency_overrides`.
 Endpoints are sync `def` because `JiraAPI` and the Gemini call are sync. FastAPI runs them in a
 threadpool.
 
-## 5. Workflow
+## 5. Workflow and handoff
 
-**`main` is protected:** every change goes through a PR with green, up-to-date CI (lint, tests 3.12/3.13,
-secret scan, Docker build) and is rebase-merged. Never push to `main` directly or force-push.
-
-Branches `feat/…`, `fix/…`, `docs/…`, `chore/…`, `refactor/…`, `ci/…`. Conventional Commits. PRs use the
-template and need green CI. User-visible changes go under `[Unreleased]` in `CHANGELOG.md`.
-
-## 6. Handoff protocol (multi-agent)
-
-1. **Start:** read `docs/STATUS.md`.
-2. **Decisions:** record notable choices in its Decision log.
-3. **End:** add a dated Handoff entry on top (changed / verified how / unfinished / next) and update
-   Health and Backlog.
+Branches, commits, PRs and the handoff protocol are repo-wide: see the root `AGENTS.md` §4–5. Use
+this service as the commit scope (`feat(jira): …`) and write handoffs in the root `docs/STATUS.md`.
 
 ## 7. Gotchas
 
-- The repo lives in `poc_jira/jira_task_creator`. The parent folder `poc_jira/` is not part of
-  the repo.
 - Never run the service against a real Jira in tests or demos without `"dry_run": true` unless you
   intend to create tickets.

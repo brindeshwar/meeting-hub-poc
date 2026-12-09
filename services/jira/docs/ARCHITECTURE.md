@@ -5,7 +5,7 @@
 The meeting hub sends structured action items to `POST /tasks`. The service can also extract them
 from a raw transcript (`POST /tasks/from-transcript`). It writes to Jira Cloud through REST API v3.
 The request and response contract is in the hub's
-[`docs/INTEGRATION.md`](https://github.com/brindeshwar/poc_mcp/blob/main/docs/INTEGRATION.md).
+[`docs/INTEGRATION.md`](../../../docs/INTEGRATION.md).
 
 ## Components
 

@@ -1,5 +1,9 @@
 # Project Status: Slack Bot
 
+> **History.** This status file covers this service up to `slack-v0.3.0`, from before it moved into
+> this repo. Its decision log still explains past choices. Current status, backlog and handoffs:
+> [root `docs/STATUS.md`](../../../docs/STATUS.md).
+
 > Living document. Update it at the end of every work session (`AGENTS.md` §6). Newest handoff on top.
 
 ## Health

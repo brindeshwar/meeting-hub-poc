@@ -1,38 +1,40 @@
 # Integration Contract
 
-This document is the **single source of truth** for how the three repos talk to each other. It lives
-in the hub because the hub sits in the middle. The other repos link here instead of copying it.
+This document is the **single source of truth** for how the three services talk to each other. They
+live in one repo now, but each still runs on its own, so the boundaries between them stay a contract.
 
 Contract version: **0.3**. v0.3 adds endpoint authentication (clients must send the token when the hub sets
 `MCP_AUTH_TOKEN`), tool titles and annotations, and Block Kit in `_meta`. Tool names, arguments and
 structured results are unchanged from 0.2. Breaking changes bump this and must be listed in
-every affected repo's `CHANGELOG.md`.
+`CHANGELOG.md`.
 
 ## Topology and defaults
 
-| Component | Repo | Default address | Talks to |
+| Component | Folder | Default address | Talks to |
 |---|---|---|---|
-| Meeting hub (MCP, Streamable HTTP) | `poc_mcp` | `http://127.0.0.1:8001/mcp` | MongoDB, Gemini, Jira service |
-| Streamlit UI | `poc_mcp` | `http://127.0.0.1:8501` | hub (MCP) |
-| Jira Task Service (HTTP/JSON) | `poc_jira` | `http://127.0.0.1:8000` | Jira Cloud, Gemini |
-| Slack bot | `poc_slack` | Socket Mode (no port) or `:3000` in HTTP mode | Slack, hub (MCP), Gemini |
+| Meeting hub (MCP, Streamable HTTP) | `services/hub` | `http://127.0.0.1:8001/mcp` | MongoDB, Gemini, Jira service |
+| Streamlit UI | `services/hub` | `http://127.0.0.1:8501` | hub (MCP) |
+| Jira Task Service (HTTP/JSON) | `services/jira` | `http://127.0.0.1:8000` | Jira Cloud, Gemini |
+| Slack bot | `services/slack` | Socket Mode (no port) or `:3000` in HTTP mode | Slack, hub (MCP), Gemini |
 
 **Start order for local development:** Jira service → hub → Slack bot / Streamlit.
 
 ## Environment wiring
 
-| Variable | Set in | Must equal |
+All services read the one `.env` at the repo root, so each shared value below is written once.
+
+| Variable | Used by | Meaning |
 |---|---|---|
 | `JIRA_SERVICE_URL` | hub | Jira service base URL (e.g. `http://127.0.0.1:8000`) |
-| `JIRA_SERVICE_API_KEY` | hub | `SERVICE_API_KEY` in the Jira service (both empty = no auth) |
+| `JIRA_SERVICE_API_KEY` | hub, Jira service | shared key the hub sends as `X-API-Key` (empty = no auth). The Jira service also accepts the old name `SERVICE_API_KEY` |
 | `MCP_SERVER_URL` | Slack bot, Streamlit | hub MCP endpoint, including `/mcp` |
 | `MCP_AUTH_TOKEN` | hub, Slack bot, Streamlit, seed script | the same value everywhere (empty = no token auth) |
 | `SLACK_SIGNING_SECRET` | hub (optional) | the Slack app's signing secret, to let Slackbot's MCP client in |
 
 ## Shared schema: `ActionItem`
 
-Defined in `poc_mcp/src/meeting_hub/models.py` and mirrored in
-`poc_jira/src/jira_service/models.py`. Keep them identical.
+Defined in `services/hub/src/meeting_hub/models.py` and mirrored in
+`services/jira/src/jira_service/models.py`. Keep them identical.
 
 ```json
 {
@@ -134,5 +136,5 @@ automatically**. Their docstrings are the descriptions Gemini reads, so write th
 
 1. Change the producer and its tests.
 2. Update this file and bump the contract version if the change is breaking.
-3. Update the consumers (or add a Backlog item in their `docs/STATUS.md`).
-4. Add `CHANGELOG.md` entries in every touched repo.
+3. Update the consumers in the same PR (or add a Backlog item to `docs/STATUS.md`).
+4. Add a `CHANGELOG.md` entry; mark it **BREAKING** if it is.

@@ -1,10 +1,8 @@
-# ListenLoom Slack Bot
+# Meeting Hub Slack Bot
 
-[![CI](https://github.com/brindeshwar/poc_slack/actions/workflows/ci.yml/badge.svg)](https://github.com/brindeshwar/poc_slack/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+Part of the [Meeting Hub POC](../../README.md) repo · [CI](https://github.com/brindeshwar/meeting-hub-poc/actions/workflows/ci.yml) · [MIT](../../LICENSE)
 
-A Slack front end for the ListenLoom meeting hub. It has no data or business logic of its own:
+A Slack front end for the [meeting hub](../hub). It has no data or business logic of its own:
 everything goes through the hub's MCP tools, so Slack, the Streamlit UI and any MCP client (Claude
 Desktop, an IDE, …) all see the same meetings.
 
@@ -68,16 +66,14 @@ Errors are shown as friendly messages, and details go to the log, not the channe
    running):
 
 ```bash
-cp .env.example .env
-uv sync
+uv sync            # from the repo root; tokens go in the root .env (see SETUP.md)
 uv run slack-bot
 ```
 
 ## Tests
 
 ```bash
-uv run pytest      # fakes for Slack, the hub and Gemini; no network or credentials
-uv run ruff check .
+uv run pytest services/slack   # fakes for Slack, the hub and the LLM; no network or credentials
 ```
 
 ## Layout
@@ -98,11 +94,11 @@ manifest.yml     Slack app definition
 ## Docker
 
 ```bash
-docker build -t listenloom-slack .
-docker run --env-file .env -e MCP_SERVER_URL=http://host.docker.internal:8001/mcp listenloom-slack
+docker build -f services/slack/Dockerfile -t meeting-hub-slack .   # from the repo root
+docker run --env-file .env -e MCP_SERVER_URL=http://host.docker.internal:8001/mcp meeting-hub-slack
 ```
 
-For the whole stack, use `poc_mcp/deploy/docker-compose.yml --profile slack`.
+For the whole system: `docker compose --profile slack up --build` from the repo root.
 
 ## Documentation
 
@@ -110,10 +106,6 @@ For the whole stack, use `poc_mcp/deploy/docker-compose.yml --profile slack`.
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | Rules and commands for coding agents and contributors (`CLAUDE.md` imports it) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, flows, modes |
-| [`docs/STATUS.md`](docs/STATUS.md) | Health, known issues, backlog, decisions, handoff log |
-| [Integration contract](https://github.com/brindeshwar/poc_mcp/blob/main/docs/INTEGRATION.md) | Tools and result shapes this bot relies on (lives in the hub repo) |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) | Process |
-
-## License
-
-[MIT](LICENSE) © Brindeshwar Sharma
+| [`docs/STATUS.md`](../../docs/STATUS.md) | Health, known issues, backlog, decisions, handoff log (this service's history up to v0.3: [`docs/STATUS.md`](docs/STATUS.md)) |
+| [`docs/INTEGRATION.md`](../../docs/INTEGRATION.md) | Tools and result shapes this bot relies on |
+| [`CONTRIBUTING.md`](../../CONTRIBUTING.md) · [`SECURITY.md`](../../SECURITY.md) · [`CHANGELOG.md`](../../CHANGELOG.md) | Process |
