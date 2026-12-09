@@ -9,7 +9,10 @@ from meeting_common.settings import find_env_file
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=find_env_file(), extra="ignore", populate_by_name=True
+        env_file=find_env_file(),
+        env_ignore_empty=True,  # a blank value in .env means "use the default"
+        extra="ignore",
+        populate_by_name=True,
     )
 
     # "socket": single workspace over Socket Mode (no public URL needed; best for development).
