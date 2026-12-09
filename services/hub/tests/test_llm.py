@@ -131,3 +131,11 @@ def test_missing_cloudflare_credentials_are_explained():
             extract=RunnableLambda(lambda _: None),
             answer=GenericFakeChatModel(messages=iter([])),
         )
+
+
+def test_due_phrase_is_internal_and_not_serialized():
+    from meeting_hub.models import ActionItem
+
+    item = ActionItem(summary="Send slides", due_date="2026-12-11", due_phrase="by Friday")
+    assert "due_phrase" not in item.model_dump()
+    assert "due_phrase" in ActionItem.model_json_schema()["properties"]  # the model still fills it

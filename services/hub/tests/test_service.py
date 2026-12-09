@@ -250,3 +250,11 @@ def test_jira_preview_offers_a_confirm_button_and_the_real_run_does_not():
     real = jira_blocks(created, "m1", dry_run=False)
     assert not any(b["type"] == "actions" for b in real)
     assert "<https://j/POC-1|POC-1>" in real[1]["text"]["text"]
+
+
+async def test_ask_gives_the_llm_resolved_action_item_dates(service, llm):
+    await service.ingest("Eng sync", MIGRATION)
+    await service.ask("When is the rollback plan due?")
+    notes = llm.answer_notes[0]
+    assert notes.startswith("Action items - Eng sync:")
+    assert "due:" in notes and "owner:" in notes

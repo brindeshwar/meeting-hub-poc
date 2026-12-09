@@ -24,6 +24,7 @@ def bag_of_words_vector(text: str) -> list[float]:
 class FakeLLM:
     def __init__(self) -> None:
         self.answer_calls: list[tuple[str, list[SearchHit]]] = []
+        self.answer_notes: list[str] = []
         self.insight_dates: list[date] = []
         self.events: list[str] = []  # call order, to check what runs concurrently
         self.embedded_docs: list[tuple[str, str]] = []
@@ -49,8 +50,9 @@ class FakeLLM:
             user_stories=["As an admin, I want an audit log so that I can trace changes."],
         )
 
-    async def answer(self, question: str, hits: list[SearchHit]) -> str:
+    async def answer(self, question: str, hits: list[SearchHit], notes: str = "") -> str:
         self.answer_calls.append((question, hits))
+        self.answer_notes.append(notes)
         return f"Answer based on {len(hits)} excerpt(s)."
 
 

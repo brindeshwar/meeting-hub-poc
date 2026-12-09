@@ -1,6 +1,6 @@
 """Transcript → action items, as a small LangGraph: extract → validate → (retry once) → finalize."""
 
-from datetime import date, timedelta
+from datetime import date
 from typing import Protocol, TypedDict
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -8,6 +8,7 @@ from langchain_core.runnables import Runnable
 from langgraph.graph import END, START, StateGraph
 
 from jira_service.models import ActionItem, ExtractedActionItems
+from meeting_common.dates import DEADLINE_RULES, apply_deadline_phrases, deadline_context
 from meeting_common.observability import run_config
 
 # One extraction plus at most one retry with the validation problems fed back to the model.
@@ -22,13 +23,16 @@ class ActionItemExtractor(Protocol):
     def extract(self, transcript: str, meeting_date: date) -> list[ActionItem]: ...
 
 
-PROMPT = """You extract action items from meeting transcripts.
+PROMPT = (
+    """You extract action items from meeting transcripts.
 
-The meeting took place on {meeting_date} ({weekday}). Resolve relative deadlines against that date:
-"end of week" / "by Friday" means {friday}; "next week" means the week starting {next_monday}.
+"""
+    + DEADLINE_RULES
+    + """
 Only fill assignee or due_date when the transcript states them; otherwise use null.
 Dates are YYYY-MM-DD. An action item is a concrete task someone committed to.
 Return an empty list if there are none."""
+)
 
 
 class ExtractionState(TypedDict, total=False):
@@ -39,15 +43,7 @@ class ExtractionState(TypedDict, total=False):
     attempts: int
 
 
-def prompt_dates(meeting_date: date) -> dict[str, str]:
-    friday = meeting_date + timedelta(days=(4 - meeting_date.weekday()) % 7)
-    next_monday = meeting_date + timedelta(days=7 - meeting_date.weekday())
-    return {
-        "meeting_date": meeting_date.isoformat(),
-        "weekday": meeting_date.strftime("%A"),
-        "friday": friday.isoformat(),
-        "next_monday": next_monday.isoformat(),
-    }
+prompt_dates = deadline_context  # kept for callers and tests
 
 
 def find_problems(items: list[ActionItem], meeting_date: date) -> list[str]:
@@ -129,6 +125,7 @@ class LangGraphExtractor:
         )
         if not isinstance(result, ExtractedActionItems):
             raise ExtractionError("The model did not return action items")
+        apply_deadline_phrases(result.action_items, state["meeting_date"])
         return {"items": result.action_items, "attempts": state.get("attempts", 0) + 1}
 
     def _validate(self, state: ExtractionState) -> ExtractionState:

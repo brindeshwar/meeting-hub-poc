@@ -196,7 +196,22 @@ class MeetingService:
         hits = await self.search(question, limit, meeting_id)
         if not hits:
             return Answer(answer=NO_RESULTS_ANSWER, sources=[])
-        return Answer(answer=await self._llm.answer(question, hits), sources=hits)
+        notes = await self._action_item_notes(hits)
+        return Answer(answer=await self._llm.answer(question, hits, notes), sources=hits)
+
+    async def _action_item_notes(self, hits: list[SearchHit]) -> str:
+        """The matched meetings' action items, so answers quote resolved dates, not "by Friday"."""
+        lines: list[str] = []
+        for meeting_id in dict.fromkeys(hit.meeting_id for hit in hits):
+            meeting = await self._store.get_meeting(meeting_id)
+            if meeting is None or not meeting.action_items:
+                continue
+            lines.append(f"Action items - {meeting.title}:")
+            for item in meeting.action_items:
+                owner = item.assignee or "unassigned"
+                due = item.due_date or "no due date"
+                lines.append(f"- {item.summary} (owner: {owner}; due: {due})")
+        return "\n".join(lines)
 
     async def send_action_items_to_jira(
         self, meeting_id: str | None = None, dry_run: bool = False

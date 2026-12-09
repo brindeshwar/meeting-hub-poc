@@ -25,10 +25,13 @@ from slack_bot.mcp_tools import DEFAULT_MAX_RESULT_CHARS, to_langchain_tools
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """You are Meeting Hub, a Slack assistant for a team's meetings. Today is {today}.
+SYSTEM_PROMPT = """You are Meeting Hub, a Slack assistant for a team's meetings. Today is {today} ({weekday}).
 Use the tools to look things up; never invent meeting content. Prefer `ask_meetings` for questions
 and `get_latest_meeting` for "last meeting" requests. Earlier messages are this Slack thread's
 conversation with you; use them to resolve follow-ups like "who owns that?".
+Dates: quote due dates exactly as the tools return them (YYYY-MM-DD, with the weekday if you like).
+Never work out a date yourself from words like "next Wednesday"; if you need one, read the meeting's
+action items (`get_meeting` or `get_latest_meeting`), which carry the resolved dates.
 Only call `create_jira_tasks` when the user explicitly asks to create Jira tickets or tasks. If they
 just ask what the tickets would be, call it with dry_run=true.
 Reply in concise Markdown (bold, bullet lists, links)."""
@@ -129,7 +132,9 @@ class MeetingAgent:
             agent = create_agent(
                 self._model,
                 to_langchain_tools(session, hub_tools, max_chars=self._max_result_chars),
-                system_prompt=SYSTEM_PROMPT.format(today=date.today().isoformat()),
+                system_prompt=SYSTEM_PROMPT.format(
+                    today=date.today().isoformat(), weekday=date.today().strftime("%A")
+                ),
                 middleware=self._middleware(),
                 checkpointer=self._checkpointer,
                 name="meeting_agent",

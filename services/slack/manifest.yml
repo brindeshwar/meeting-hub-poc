@@ -19,6 +19,12 @@ features:
   # Declares the app as an agent (Agent messaging experience). This enables agent sessions (native
   # "Working…" status and stop button) and DMs with the agent. Note: switching an existing app from
   # assistant_view to agent_view cannot be reversed; this app never used assistant_view.
+  # DMs need the Messages tab with messaging on; without it Slack shows "Sending messages to this
+  # app has been turned off".
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
   agent_view:
     agent_description: Answers questions about your meetings and turns action items into Jira tasks.
     suggested_prompts:
