@@ -10,6 +10,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
 ### Added
 - **One repo for the whole system.** `poc_mcp`, `poc_slack` and `poc_jira` are merged into
   `services/hub`, `services/slack` and `services/jira`, with their full history. The old repos are
@@ -87,3 +89,6 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
   Slack bot commits; treat those credentials as compromised, see `SECURITY.md`).
 - The unused `httpx2` dev dependency.
 - `google-genai` and all Gemini code (including the Gemini 3 thought-signature handling).
+
+[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/brindeshwar/meeting-hub-poc/releases/tag/v0.4.0
