@@ -33,7 +33,9 @@ class LLMSettings(BaseSettings):
     nvidia_api_key: SecretStr | None = None
     chat_model: str = "openai/gpt-oss-120b"  # agent + answers
     extract_model: str = "openai/gpt-oss-20b"  # structured extraction
-    fallback_chat_model: str = "openai/gpt-oss-120b"  # on NVIDIA NIM
+    # On NVIDIA NIM. NIM retires models (gpt-oss-120b went on 2026-09-03): a 410 means pick a new one
+    # from https://build.nvidia.com/models that supports tool calling.
+    fallback_chat_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
     llm_max_attempts: int = Field(6, ge=1, le=20)  # per provider, on 429/5xx
     llm_timeout_seconds: float = Field(90, gt=0)
 
