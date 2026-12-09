@@ -10,18 +10,17 @@
 - [ ] docs
 - [ ] ci
 
-## Cross-repo contract
+## Service contract
 
 - [ ] This PR does **not** change tool names/arguments/results, `ActionItem`, or the `/tasks` payload
-- [ ] It does, and I updated the integration contract, marked it BREAKING in `CHANGELOG.md` if needed,
-      and updated or flagged the other repos
+- [ ] It does, and I updated `docs/INTEGRATION.md`, both sides of the contract, and marked it BREAKING
+      in `CHANGELOG.md` if needed
 
 ## How it was verified
 
 <!-- Commands run and what you saw. Say explicitly if anything was only tested with fakes. -->
 
-- [ ] `uv run ruff format . && uv run ruff check .`
-- [ ] `uv run pytest`
+- [ ] `uv run python scripts/check.py` (format, lint, every project's tests)
 - [ ] Manually / live (describe):
 
 ## Checklist

@@ -40,7 +40,11 @@ jobs:
           enable-cache: true
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
-      - run: uv run pytest -q
+      # One pytest run per project: each service has its own `tests` package and fakes.
+      - run: uv run pytest -q packages/common
+      - run: uv run pytest -q services/hub
+      - run: uv run pytest -q services/slack
+      - run: uv run pytest -q services/jira
 
   secrets:
     name: Secret scan
@@ -54,14 +58,19 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   docker:
-    name: Docker build
+    name: Docker build (${{ matrix.service }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [hub, slack, jira]
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
           context: .
+          file: services/${{ matrix.service }}/Dockerfile
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
