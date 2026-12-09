@@ -218,14 +218,6 @@ async def test_reembed_rebuilds_chunks_without_reextracting(service, llm):
     assert (await service.get_meeting(meeting.meeting_id)).summary == meeting.summary
 
 
-def test_embedding_2_prefixes():
-    from meeting_hub.llm import document_text, query_text
-
-    assert document_text("Eng sync", "Eve: hi") == "title: Eng sync | text: Eve: hi"
-    assert document_text("", "x") == "title: none | text: x"
-    assert query_text("who owns it?") == "task: search result | query: who owns it?"
-
-
 # --- Slackbot Block Kit confirmation flow -------------------------------------------------------
 
 

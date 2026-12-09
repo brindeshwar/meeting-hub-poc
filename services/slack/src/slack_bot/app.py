@@ -2,6 +2,8 @@ import asyncio
 import logging
 
 from fastapi import FastAPI, Request
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
 from slack_bolt.adapter.fastapi.async_handler import AsyncSlackRequestHandler
 from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
 from slack_bolt.async_app import AsyncApp
@@ -9,6 +11,8 @@ from slack_bolt.oauth.async_oauth_settings import AsyncOAuthSettings
 from slack_sdk.oauth.installation_store import FileInstallationStore
 from slack_sdk.oauth.state_store import FileOAuthStateStore
 
+from meeting_common.llm import chat_models
+from meeting_common.observability import setup_tracing
 from slack_bot.agent import MeetingAgent
 from slack_bot.config import Settings, get_settings
 from slack_bot.handlers import register
@@ -21,10 +25,24 @@ BOT_SCOPES = [
     "chat:write",  # messages, streaming, agent sessions, status
     "commands",
     "assistant:write",  # added by Slack when the app is declared as an agent
-    "channels:history",  # optional: thread follow-ups in public channels
-    "groups:history",  # optional: ... and private channels
     "im:history",  # optional: answering DMs
 ]
+
+
+def build_checkpointer(settings: Settings) -> BaseCheckpointSaver:
+    """Per-thread agent memory: MongoDB when MONGO_URI is set (survives restarts), else memory."""
+    if settings.mongo_uri is None:
+        logger.info("Agent memory: in-process (set MONGO_URI to keep it across restarts)")
+        return InMemorySaver()
+    from langgraph.checkpoint.mongodb import MongoDBSaver
+    from pymongo import MongoClient
+
+    logger.info("Agent memory: MongoDB (%s)", settings.agent_memory_db)
+    return MongoDBSaver(
+        MongoClient(settings.mongo_uri.get_secret_value()),
+        db_name=settings.agent_memory_db,
+        ttl=settings.agent_memory_ttl_days * 24 * 3600,
+    )
 
 
 def build_bolt_app(settings: Settings) -> AsyncApp:
@@ -59,12 +77,8 @@ def build_bolt_app(settings: Settings) -> AsyncApp:
         settings.mcp_server_url,
         token=settings.mcp_auth_token.get_secret_value() if settings.mcp_auth_token else None,
     )
-    agent = MeetingAgent(
-        hub,
-        api_key=settings.google_api_key.get_secret_value(),
-        model=settings.gemini_model,
-        thinking_level=settings.gemini_thinking_level,
-    )
+    model, *fallbacks = chat_models(settings, settings.chat_model, temperature=0.2)
+    agent = MeetingAgent(hub, model, fallbacks=fallbacks, checkpointer=build_checkpointer(settings))
     register(app, hub, agent)
     return app
 
@@ -72,7 +86,7 @@ def build_bolt_app(settings: Settings) -> AsyncApp:
 def build_http_app(bolt_app: AsyncApp) -> FastAPI:
     """HTTP mode: Slack events + the built-in 'Add to Slack' OAuth flow."""
     handler = AsyncSlackRequestHandler(bolt_app)
-    api = FastAPI(title="ListenLoom Slack bot")
+    api = FastAPI(title="Meeting Hub Slack bot")
 
     @api.post("/slack/events")
     async def events(request: Request):
@@ -98,6 +112,7 @@ def main() -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     settings = get_settings()
+    setup_tracing(settings, "slack")
     bolt_app = build_bolt_app(settings)
     logger.info("Using meeting hub at %s", settings.mcp_server_url)
 

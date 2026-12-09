@@ -1,23 +1,34 @@
-"""Gemini agent that answers Slack questions by calling the meeting hub's MCP tools."""
+"""LangGraph agent that answers Slack questions by calling the meeting hub's MCP tools."""
 
-import json
 import logging
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Literal
+from typing import Any
 
-from google import genai
-from google.genai import types
+from langchain.agents import create_agent
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    ClearToolUsesEdit,
+    ContextEditingMiddleware,
+    ModelCallLimitMiddleware,
+    ModelFallbackMiddleware,
+)
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
 
-from slack_bot.hub import HubClient, HubError
+from meeting_common.observability import run_config
+from slack_bot.hub import HubClient
+from slack_bot.mcp_tools import DEFAULT_MAX_RESULT_CHARS, to_langchain_tools
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """You are ListenLoom, a Slack assistant for a team's meetings. Today is {today}.
+SYSTEM_PROMPT = """You are Meeting Hub, a Slack assistant for a team's meetings. Today is {today}.
 Use the tools to look things up; never invent meeting content. Prefer `ask_meetings` for questions
-and `get_latest_meeting` for "last meeting" requests. Earlier messages in the conversation are the
-Slack thread so far; use them to resolve follow-ups like "who owns that?".
+and `get_latest_meeting` for "last meeting" requests. Earlier messages are this Slack thread's
+conversation with you; use them to resolve follow-ups like "who owns that?".
 Only call `create_jira_tasks` when the user explicitly asks to create Jira tickets or tasks. If they
 just ask what the tickets would be, call it with dry_run=true.
 Reply in concise Markdown (bold, bullet lists, links)."""
@@ -25,7 +36,7 @@ Reply in concise Markdown (bold, bullet lists, links)."""
 STEP_LIMIT_REPLY = "Sorry, that took too many steps. Could you ask a more specific question?"
 NO_ANSWER_REPLY = "I don't have an answer for that."
 
-# Task-card titles shown in the streamed answer while each tool runs.
+# Task-card titles shown while each tool runs. Tools not listed use the hub's own tool title.
 TOOL_TITLES = {
     "ask_meetings": "Searching meetings",
     "search_meetings": "Searching meetings",
@@ -36,8 +47,9 @@ TOOL_TITLES = {
     "ingest_meeting": "Saving the meeting",
 }
 
-ThinkingLevel = Literal["minimal", "low", "medium", "high"]
-Turn = tuple[Literal["user", "model"], str]
+# Older tool results in a thread are replaced by a placeholder once the context grows past this
+# (approximate tokens), so long threads stay inside Groq's free-tier 8K tokens per minute.
+CONTEXT_TRIGGER_TOKENS = 3_000
 
 
 @dataclass(frozen=True)
@@ -74,114 +86,118 @@ class AgentReply:
 
 
 class MeetingAgent:
+    """`create_agent` over the hub's tools, with provider fallback and per-thread memory.
+
+    Memory is a LangGraph checkpointer keyed by the Slack thread, so a follow-up sees the earlier
+    questions, tool results and answers of that thread without reading Slack history.
+    """
+
     def __init__(
         self,
         hub: HubClient,
+        model: BaseChatModel,
         *,
-        api_key: str | None = None,
-        model: str = "gemini-3.5-flash-lite",
-        thinking_level: ThinkingLevel = "low",
+        fallbacks: Sequence[BaseChatModel] = (),
+        checkpointer: BaseCheckpointSaver | None = None,
         max_steps: int = 6,
-        client: Any = None,
+        max_result_chars: int = DEFAULT_MAX_RESULT_CHARS,
     ) -> None:
         self._hub = hub
-        self._client = client or genai.Client(api_key=api_key)
         self._model = model
-        self._thinking = types.ThinkingConfig(
-            thinking_level=types.ThinkingLevel(thinking_level.upper())
-        )
+        self._fallbacks = list(fallbacks)
+        self._checkpointer = checkpointer or InMemorySaver()
         self._max_steps = max_steps
+        self._max_result_chars = max_result_chars
 
-    async def stream(
-        self, question: str, history: Sequence[Turn] = ()
-    ) -> AsyncIterator[AgentEvent]:
-        """Answer `question`, yielding ToolStarted/ToolFinished around tool calls and the answer
-        as TextDeltas.
+    def _middleware(self) -> list[AgentMiddleware]:
+        middleware: list[AgentMiddleware] = [
+            ModelCallLimitMiddleware(run_limit=self._max_steps, exit_behavior="end"),
+            ContextEditingMiddleware(
+                edits=[ClearToolUsesEdit(trigger=CONTEXT_TRIGGER_TOKENS, keep=2)]
+            ),
+        ]
+        if self._fallbacks:
+            middleware.append(ModelFallbackMiddleware(*self._fallbacks))
+        return middleware
 
-        Each model step is streamed. Every part the model returns is kept and sent back verbatim,
-        which preserves Gemini 3 thought signatures across function-calling turns."""
+    async def stream(self, question: str, *, thread_id: str) -> AsyncIterator[AgentEvent]:
+        """Answer `question` in the conversation `thread_id`, yielding ToolStarted/ToolFinished
+        around tool calls and the answer as TextDeltas."""
         async with self._hub.connect() as session:
-            config = self._config(await session.list_tools())
-            contents = [
-                types.Content(role=role, parts=[types.Part.from_text(text=text)])
-                for role, text in history
-            ]
-            contents.append(types.Content(role="user", parts=[types.Part.from_text(text=question)]))
-            call_number = 0
+            hub_tools = await session.list_tools()
+            titles = {t.name: TOOL_TITLES.get(t.name) or t.title or "Working" for t in hub_tools}
+            agent = create_agent(
+                self._model,
+                to_langchain_tools(session, hub_tools, max_chars=self._max_result_chars),
+                system_prompt=SYSTEM_PROMPT.format(today=date.today().isoformat()),
+                middleware=self._middleware(),
+                checkpointer=self._checkpointer,
+                name="meeting_agent",
+            )
+            config = run_config("slack_answer", thread_id=thread_id)
+            config["configurable"] = {"thread_id": thread_id}
 
-            for _ in range(self._max_steps):
-                parts: list[types.Part] = []
-                calls: list[types.FunctionCall] = []
-                answered = False
-                stream = await self._client.aio.models.generate_content_stream(
-                    model=self._model, contents=contents, config=config
-                )
-                async for chunk in stream:
-                    content = chunk.candidates[0].content if chunk.candidates else None
-                    for part in content.parts if content and content.parts else []:
-                        parts.append(part)
-                        if part.function_call:
-                            calls.append(part.function_call)
-                        elif part.text and not part.thought:
-                            answered = True
-                            yield TextDelta(part.text)
+            answered = False
+            started: dict[str, ToolStarted] = {}
+            async for mode, data in agent.astream(
+                {"messages": [HumanMessage(question)]},
+                config=config,
+                stream_mode=["messages", "updates"],
+            ):
+                if mode == "messages":
+                    chunk, metadata = data
+                    # Streaming models send AIMessageChunks; others one whole AIMessage.
+                    if (
+                        isinstance(chunk, AIMessage)
+                        and metadata.get("langgraph_node") == "model"
+                        and isinstance(chunk.content, str)
+                        and chunk.content
+                    ):
+                        answered = True
+                        yield TextDelta(chunk.content)
+                    continue
 
-                if not calls:
-                    if not answered:
-                        yield TextDelta(NO_ANSWER_REPLY)
-                    return
+                for node, update in data.items():
+                    if node.startswith("ModelCallLimitMiddleware") and _messages(update):
+                        # The limit was hit: it ends the run with its own message; use ours.
+                        yield TextDelta(STEP_LIMIT_REPLY)
+                        return
+                    for message in _messages(update):
+                        if isinstance(message, AIMessage):
+                            for call in message.tool_calls:
+                                event = ToolStarted(
+                                    call["id"] or f"tool-{len(started) + 1}",
+                                    call["name"],
+                                    titles.get(call["name"], "Working"),
+                                )
+                                started[event.id] = event
+                                yield event
+                        elif isinstance(message, ToolMessage):
+                            begun = started.get(message.tool_call_id)
+                            name = begun.tool if begun else (message.name or "")
+                            yield ToolFinished(
+                                message.tool_call_id,
+                                name,
+                                begun.title if begun else titles.get(name, "Working"),
+                                ok=message.status != "error",
+                            )
 
-                contents.append(types.Content(role="model", parts=parts))
-                replies = []
-                for call in calls:
-                    name = call.name or ""
-                    call_number += 1
-                    started = ToolStarted(
-                        f"tool-{call_number}", name, TOOL_TITLES.get(name, "Working")
-                    )
-                    yield started
-                    response = await self._call_tool(session, name, call.args)
-                    yield ToolFinished(started.id, name, started.title, ok="error" not in response)
-                    replies.append(types.Part.from_function_response(name=name, response=response))
-                contents.append(types.Content(role="user", parts=replies))
+            if not answered:
+                yield TextDelta(NO_ANSWER_REPLY)
 
-        yield TextDelta(STEP_LIMIT_REPLY)
-
-    async def run(self, question: str, history: Sequence[Turn] = ()) -> AgentReply:
+    async def run(self, question: str, *, thread_id: str) -> AgentReply:
         """Non-streaming convenience wrapper around `stream`."""
         text, tools = [], []
-        async for event in self.stream(question, history):
+        async for event in self.stream(question, thread_id=thread_id):
             if isinstance(event, TextDelta):
                 text.append(event.text)
             elif isinstance(event, ToolStarted):
                 tools.append(event.tool)
         return AgentReply("".join(text).strip(), tools)
 
-    def _config(self, mcp_tools: list[Any]) -> types.GenerateContentConfig:
-        return types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT.format(today=date.today().isoformat()),
-            temperature=0.2,
-            thinking_config=self._thinking,
-            tools=[
-                types.Tool(
-                    function_declarations=[
-                        types.FunctionDeclaration(
-                            name=t.name,
-                            description=t.description or "",
-                            parameters_json_schema=t.input_schema,
-                        )
-                        for t in mcp_tools
-                    ]
-                )
-            ],
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-        )
 
-    @staticmethod
-    async def _call_tool(session: Any, name: str, args: dict[str, Any] | None) -> dict[str, Any]:
-        logger.info("Agent calling %s(%s)", name, json.dumps(args or {})[:200])
-        try:
-            return {"result": await session.call(name, dict(args or {}))}
-        except HubError as exc:
-            # Let the model see the error so it can explain it or try something else.
-            return {"error": str(exc)}
+def _messages(update: Any) -> list[Any]:
+    if isinstance(update, dict):
+        messages = update.get("messages") or []
+        return messages if isinstance(messages, list) else [messages]
+    return []

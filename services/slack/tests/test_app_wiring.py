@@ -14,7 +14,7 @@ from tests.conftest import FakeHub
 
 
 class ScriptedAgent:
-    async def stream(self, question, history=()):
+    async def stream(self, question, *, thread_id):
         yield ToolStarted("tool-1", "ask_meetings", "Searching meetings")
         yield ToolFinished("tool-1", "ask_meetings", "Searching meetings", ok=True)
         yield TextDelta(f"Answer to: {question}")

@@ -6,7 +6,6 @@ from slack_bot.agent import TextDelta, ToolFinished, ToolStarted
 from slack_bot.handlers import (
     FEEDBACK_ACTION,
     HELP_TEXT,
-    HISTORY_LIMIT,
     answer,
     is_user_dm,
     jira_command,
@@ -14,7 +13,7 @@ from slack_bot.handlers import (
     record_feedback,
     stop_answer,
     strip_mention,
-    thread_history,
+    thread_key,
 )
 from slack_bot.hub import HubError
 from slack_bot.sessions import RunRegistry
@@ -90,8 +89,8 @@ class FakeAgent:
         self.events, self.error, self.hang, self.calls = list(events), error, hang, []
         self.started = asyncio.Event()
 
-    async def stream(self, question, history=()):
-        self.calls.append((question, list(history)))
+    async def stream(self, question, *, thread_id):
+        self.calls.append((question, thread_id))
         for event in self.events:
             yield event
         self.started.set()
@@ -166,7 +165,7 @@ async def test_answer_uses_agent_session_task_cards_and_feedback(recorder):
     say_stream, status = await run_answer(EVENT, recorder, agent)
     stream = say_stream.stream
 
-    assert agent.calls == [("who owns the rollback plan?", [])]
+    assert agent.calls == [("who owns the rollback plan?", "T:C1:111.1")]
     name, kwargs = recorder.calls[0]
     assert name == "agents_sessions_setStatus"
     assert (kwargs["status"], kwargs["thread_ts"], kwargs["title"]) == (
@@ -283,52 +282,15 @@ def test_only_human_dm_messages_are_answered():
     assert not is_user_dm({**dm, "channel_type": "channel"})
 
 
-class ThreadClient(Recorder):
-    def __init__(self, messages=None, error=None):
-        super().__init__()
-        self.messages, self.error = messages or [], error
-
-    async def conversations_replies(self, **kwargs):
-        self.calls.append(("conversations_replies", kwargs))
-        if self.error:
-            raise SlackApiError(self.error, {"error": self.error})
-        return {"messages": self.messages}
-
-
-async def test_follow_ups_in_a_thread_include_earlier_messages():
-    client = ThreadClient(
-        [
-            {"ts": "100.0", "user": "UALICE", "text": "<@UBOT> what did we decide on rollback?"},
-            {"ts": "100.5", "bot_id": "B1", "user": "UBOT", "text": "Eve writes a rollback plan."},
-            {"ts": "111.1", "user": "UALICE", "text": "<@UBOT> and who reviews it?"},
-        ]
-    )
+async def test_each_thread_is_its_own_conversation(recorder):
+    """Follow-ups need no Slack history: the agent remembers by thread (team:channel:thread)."""
     agent = FakeAgent([TextDelta("David.")])
-    event = {**EVENT, "thread_ts": "100.0", "text": "<@UBOT> and who reviews it?"}
-    await run_answer(event, client, agent)
-
-    question, history = agent.calls[0]
-    assert question == "and who reviews it?"
-    assert history == [
-        ("user", "what did we decide on rollback?"),
-        ("model", "Eve writes a rollback plan."),
-    ]
-    replies_call = next(kw for name, kw in client.calls if name == "conversations_replies")
-    assert replies_call["limit"] == HISTORY_LIMIT == 15  # max for non-Marketplace distributed apps
+    event = {**EVENT, "team": "T9", "thread_ts": "100.0", "text": "<@UBOT> and who reviews it?"}
+    await run_answer(event, recorder, agent)
+    assert agent.calls == [("and who reviews it?", "T9:C1:100.0")]
+    assert not any(name == "conversations_replies" for name, _ in recorder.calls)
 
 
-async def test_thread_history_is_bounded(monkeypatch):
-    from slack_bot import handlers
-
-    monkeypatch.setattr(handlers, "HISTORY_CHARS", 25)
-    client = ThreadClient(
-        [{"ts": f"{n}.0", "user": "U1", "text": f"message number {n}"} for n in range(5)]
-    )
-    history = await thread_history(client, "C1", {"ts": "9.9", "thread_ts": "0.0"}, "UBOT")
-    assert history == [("user", "message number 4")]  # most recent within the budget
-
-
-async def test_rate_limited_or_missing_scope_history_degrades_gracefully():
-    for error in ("ratelimited", "missing_scope"):
-        client = ThreadClient(error=error)
-        assert await thread_history(client, "C1", {"ts": "1", "thread_ts": "0"}, "UBOT") == []
+def test_a_new_mention_starts_a_thread_keyed_by_its_own_ts():
+    assert thread_key({"team": "T1"}, "C1", "111.1") == "T1:C1:111.1"
+    assert thread_key({}, "D1", "5.0") == "T:D1:5.0"

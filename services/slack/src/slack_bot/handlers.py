@@ -7,9 +7,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from slack_bolt.async_app import AsyncApp
-from slack_sdk.errors import SlackApiError
 
-from slack_bot.agent import MeetingAgent, TextDelta, ToolFinished, ToolStarted, Turn
+from slack_bot.agent import MeetingAgent, TextDelta, ToolFinished, ToolStarted
 from slack_bot.formatting import (
     jira_blocks,
     summary_blocks,
@@ -39,10 +38,6 @@ HELP_TEXT = (
     "Slash commands: `/lastmeetingsummary`, `/lastmeetingtodo`, `/lastmeetinguserstory`, "
     "`/meetingtojira [preview]`"
 )
-# conversations.replies: distributed apps outside the Slack Marketplace get at most 15 messages per
-# call and 1 call per minute (since May 2025); internal apps get more, but 15 is plenty of context.
-HISTORY_LIMIT = 15
-HISTORY_CHARS = 6000
 STOPPED_NOTE = "\n\n_Stopped._"
 FEEDBACK_ACTION = "answer_feedback"
 
@@ -74,46 +69,9 @@ def strip_mention(text: str, bot_user_id: str | None) -> str:
     return re.sub(pattern, "", text or "").strip()
 
 
-async def thread_history(
-    client: Any, channel: str, event: dict[str, Any], bot_user_id: str | None
-) -> list[Turn]:
-    """Earlier messages of the thread as conversation turns (oldest first), so follow-ups like
-    "who owns that?" have context. Bounded to HISTORY_LIMIT messages and HISTORY_CHARS."""
-    thread_ts = event.get("thread_ts")
-    if not thread_ts:
-        return []
-    try:
-        response = await client.conversations_replies(
-            channel=channel, ts=thread_ts, limit=HISTORY_LIMIT
-        )
-    except SlackApiError as exc:
-        error = exc.response.get("error")
-        if error == "ratelimited":
-            logger.info(
-                "Thread history skipped: rate-limited (non-Marketplace distributed apps may call "
-                "conversations.replies once per minute)"
-            )
-        else:  # e.g. missing_scope when the optional history scopes weren't granted
-            logger.warning("Could not read thread history: %s", error)
-        return []
-
-    turns: list[Turn] = []
-    for message in response.get("messages", []):
-        if message.get("ts") == event.get("ts"):
-            continue  # the current question is passed separately
-        text = strip_mention(message.get("text", ""), bot_user_id)
-        if not text or text == HELP_TEXT:
-            continue
-        is_bot = bool(message.get("bot_id")) or message.get("user") == bot_user_id
-        turns.append(("model" if is_bot else "user", text))
-
-    kept, size = [], 0
-    for turn in reversed(turns):  # keep the most recent within the budget
-        size += len(turn[1])
-        if size > HISTORY_CHARS:
-            break
-        kept.append(turn)
-    return list(reversed(kept))
+def thread_key(event: dict[str, Any], channel: str, thread_ts: str) -> str:
+    """The agent's memory key: one conversation per Slack thread (per workspace)."""
+    return f"{event.get('team') or 'T'}:{channel}:{thread_ts}"
 
 
 def feedback_blocks() -> list[dict[str, Any]]:
@@ -160,13 +118,12 @@ async def answer(
         await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=HELP_TEXT)
         return
 
-    history = await thread_history(client, channel, event, bot_user_id)
     session = AgentSession(client, channel, thread_ts, set_status)
     await session.processing(title=question)
     stream = LimitedStream(say_stream, client, channel, thread_ts)
     runs.register(channel, thread_ts)
     try:
-        async for update in agent.stream(question, history):
+        async for update in agent.stream(question, thread_id=thread_key(event, channel, thread_ts)):
             if isinstance(update, ToolStarted):
                 await stream.task(update.id, update.title, "in_progress")
             elif isinstance(update, ToolFinished):

@@ -7,10 +7,12 @@ import uvicorn
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, status
 
 from jira_service.config import get_settings
-from jira_service.extractor import ActionItemExtractor, ExtractionError, GeminiExtractor
+from jira_service.extractor import ActionItemExtractor, ExtractionError, LangGraphExtractor
 from jira_service.jira_api import JiraAPI
-from jira_service.models import SyncRequest, SyncResponse, TranscriptRequest
+from jira_service.models import ExtractedActionItems, SyncRequest, SyncResponse, TranscriptRequest
 from jira_service.sync import TaskSyncService
+from meeting_common import llm as providers
+from meeting_common.observability import setup_tracing
 
 logger = logging.getLogger(__name__)
 
@@ -36,15 +38,14 @@ def get_sync_service() -> TaskSyncService:
 @lru_cache
 def get_extractor() -> ActionItemExtractor:
     settings = get_settings()
-    if settings.google_api_key is None:
+    try:
+        model = providers.structured(settings, settings.extract_model, ExtractedActionItems)
+    except providers.NoLLMConfiguredError as exc:
         raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "Transcript extraction needs GOOGLE_API_KEY."
-        )
-    return GeminiExtractor(
-        settings.google_api_key.get_secret_value(),
-        settings.gemini_model,
-        settings.gemini_thinking_level,
-    )
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Transcript extraction needs GROQ_API_KEY or NVIDIA_API_KEY.",
+        ) from exc
+    return LangGraphExtractor(model)
 
 
 def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
@@ -83,7 +84,7 @@ def sync_from_transcript(
     sync: TaskSyncService = Depends(get_sync_service),
     extractor: ActionItemExtractor = Depends(get_extractor),
 ) -> SyncResponse:
-    """Extract action items from a raw transcript with Gemini, then sync them to Jira."""
+    """Extract action items from a raw transcript with the LLM, then sync them to Jira."""
     return _extract_and_sync(
         request.transcript,
         request.meeting_date or date.today(),
@@ -134,6 +135,7 @@ def main() -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     settings = get_settings()
+    setup_tracing(settings, "jira")
     uvicorn.run(app, host=settings.host, port=settings.port)
 
 

@@ -2,12 +2,13 @@ from functools import lru_cache
 from typing import Annotated, Literal
 
 from pydantic import SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import NoDecode, SettingsConfigDict
 
+from meeting_common.llm import LLMSettings
 from meeting_common.settings import find_env_file
 
 
-class Settings(BaseSettings):
+class Settings(LLMSettings):
     """All configuration comes from environment variables (or a local .env file)."""
 
     model_config = SettingsConfigDict(
@@ -17,14 +18,14 @@ class Settings(BaseSettings):
         populate_by_name=True,
     )
 
-    google_api_key: SecretStr
-    gemini_model: str = "gemini-3.5-flash-lite"
-    # Extraction resolves relative dates, so it gets a little reasoning; answers are grounded
-    # summaries of retrieved text and don't need it.
-    gemini_thinking_extract: Literal["minimal", "low", "medium", "high"] = "low"
-    gemini_thinking_answer: Literal["minimal", "low", "medium", "high"] = "minimal"
-    gemini_embedding_model: str = "gemini-embedding-2"
-    embedding_dimensions: int = 768
+    # Cloudflare Workers AI embeddings (free tier). bge-m3 is multilingual, 1024-dim and fixed:
+    # changing model or dimensions means recreating the vector index and re-embedding.
+    cloudflare_account_id: str | None = None
+    cloudflare_api_token: SecretStr | None = None
+    embed_model: str = "@cf/baai/bge-m3"
+    embedding_dimensions: int = 1024
+    # Excerpts sent to the answer model, in characters. Groq's free tier allows 8K tokens a minute.
+    answer_context_chars: int = 12_000
 
     # "hybrid" fuses vector and full-text search (catches names, acronyms, ticket IDs);
     # "vector" is semantic only and needs no Atlas Search text index.
@@ -33,7 +34,7 @@ class Settings(BaseSettings):
     # "memory" keeps everything in-process (handy for demos); "mongo" uses MongoDB Atlas.
     store_backend: Literal["mongo", "memory"] = "mongo"
     mongo_uri: SecretStr | None = None
-    mongo_db: str = "listenloom"
+    mongo_db: str = "meeting_hub"
     meetings_collection: str = "meeting_records"
     chunks_collection: str = "meeting_chunks"
     vector_index_name: str = "meeting_chunks_vector_index"
@@ -47,7 +48,7 @@ class Settings(BaseSettings):
     # Public hostnames the hub is reached through, e.g. "abc123.ngrok-free.app" (comma-separated).
     mcp_allowed_hosts: Annotated[list[str], NoDecode] = []
 
-    # The Jira task service (poc_jira). Leave unset to disable the Jira tool.
+    # The Jira task service (services/jira). Leave unset to disable the Jira tool.
     jira_service_url: str | None = "http://127.0.0.1:8000"
     jira_service_api_key: SecretStr | None = None
 

@@ -9,10 +9,11 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel
 
+from meeting_common.observability import setup_tracing
 from meeting_hub.auth import HubAuthMiddleware
 from meeting_hub.config import Settings, get_settings
 from meeting_hub.jira_client import JiraServiceClient, JiraServiceError
-from meeting_hub.llm import GeminiLLM, LLMError
+from meeting_hub.llm import LangChainLLM, LLMError
 from meeting_hub.models import Answer, JiraSyncResult, MeetingRecord, SearchHit
 from meeting_hub.service import MeetingNotFoundError, MeetingService
 from meeting_hub.slack_blocks import jira_blocks, meeting_blocks
@@ -20,7 +21,7 @@ from meeting_hub.store import InMemoryStore, MeetingStore, MongoStore
 
 logger = logging.getLogger(__name__)
 
-INSTRUCTIONS = """ListenLoom meeting hub. Stores meeting transcripts with an AI summary, action items
+INSTRUCTIONS = """Meeting hub. Stores meeting transcripts with an AI summary, action items
 and user stories, and answers questions about them. Use `ask_meetings` for questions, `search_meetings`
 for raw excerpts, `get_latest_meeting` / `list_meetings` to browse, and `create_jira_tasks` only when
 the user explicitly asks to create Jira tickets."""
@@ -42,7 +43,7 @@ _EXPECTED_ERRORS = (ValueError, MeetingNotFoundError, LLMError, JiraServiceError
 
 
 def create_server(service: MeetingService) -> MCPServer:
-    mcp = MCPServer("ListenLoom Meeting Hub", instructions=INSTRUCTIONS)
+    mcp = MCPServer("Meeting Hub", instructions=INSTRUCTIONS)
 
     @mcp.tool(title="Add a meeting", annotations=INGEST)
     async def ingest_meeting(
@@ -143,14 +144,7 @@ def build_service(settings: Settings) -> MeetingService:
             vector_index_name=settings.vector_index_name,
             text_index_name=settings.text_index_name,
         )
-    llm = GeminiLLM(
-        settings.google_api_key.get_secret_value(),
-        model=settings.gemini_model,
-        embedding_model=settings.gemini_embedding_model,
-        embedding_dimensions=settings.embedding_dimensions,
-        extract_thinking=settings.gemini_thinking_extract,
-        answer_thinking=settings.gemini_thinking_answer,
-    )
+    llm = LangChainLLM(settings)
     jira = (
         JiraServiceClient(
             settings.jira_service_url,
@@ -196,6 +190,7 @@ def main() -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     settings = get_settings()
+    setup_tracing(settings, "hub")
     app = build_app(settings, create_server(build_service(settings)))
     auth = [
         name

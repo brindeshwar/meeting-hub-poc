@@ -1,4 +1,4 @@
-"""MCP client for the ListenLoom meeting hub."""
+"""MCP client for the meeting hub."""
 
 import json
 from collections.abc import AsyncIterator

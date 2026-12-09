@@ -1,13 +1,13 @@
 from functools import lru_cache
-from typing import Literal
 
 from pydantic import AliasChoices, Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
 
+from meeting_common.llm import LLMSettings
 from meeting_common.settings import find_env_file
 
 
-class Settings(BaseSettings):
+class Settings(LLMSettings):
     model_config = SettingsConfigDict(
         env_file=find_env_file(),
         env_ignore_empty=True,  # a blank value in .env means "use the default"
@@ -22,12 +22,6 @@ class Settings(BaseSettings):
     jira_project_key: str = Field(pattern=r"^[A-Z][A-Z0-9_]{1,19}$")
     jira_issue_type: str = "Task"
 
-    google_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-3.5-flash-lite"
-    # A little reasoning helps resolve "by Friday" etc.; minimal | low | medium | high.
-    gemini_thinking_level: Literal["minimal", "low", "medium", "high"] = "low"
-
-    # When set, callers must send it in the X-API-Key header (the MCP hub does).
     # The hub sends the same value; the shared .env names it JIRA_SERVICE_API_KEY.
     service_api_key: SecretStr | None = Field(
         None, validation_alias=AliasChoices("JIRA_SERVICE_API_KEY", "SERVICE_API_KEY")

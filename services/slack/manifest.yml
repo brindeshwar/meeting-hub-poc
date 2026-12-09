@@ -1,20 +1,20 @@
-# ListenLoom Slack app manifest (Slack platform, November 2026).
+# Meeting Hub Slack app manifest (Slack platform, December 2026).
 # Apply it in https://api.slack.com/apps → your app → App Manifest, then reinstall the app.
 _metadata:
   major_version: 2
   minor_version: 1
 display_information:
-  name: ListenLoom
+  name: Meeting Hub
   description: Ask about your meetings and turn action items into Jira tasks.
   long_description: >-
-    ListenLoom answers questions about your team's meetings right in Slack. Mention it in a channel or
+    Meeting Hub answers questions about your team's meetings right in Slack. Mention it in a channel or
     message it directly: it searches the stored meeting transcripts, streams a grounded answer with the
     steps it took, and can preview or create Jira tickets for the action items when you ask. Slash
     commands give the latest meeting's summary, to-do list and user stories.
   background_color: "#2c2d30"
 features:
   bot_user:
-    display_name: ListenLoom
+    display_name: Meeting Hub
     always_online: true
   # Declares the app as an agent (Agent messaging experience). This enables agent sessions (native
   # "Working…" status and stop button) and DMs with the agent. Note: switching an existing app from
@@ -52,14 +52,11 @@ oauth_config:
       - chat:write          # messages, chat.*Stream, agents.sessions.setStatus, status
       - commands
       - assistant:write     # added by Slack when the app is declared as an agent (agent_view)
-      - channels:history    # thread follow-ups in public channels
-      - groups:history      # ...and private channels the bot is in
-      - im:history          # DMs with the agent
+      - im:history          # DMs with the agent (the message.im event needs it)
       # - mcp:connect       # uncomment together with mcp_servers below (Slackbot MCP client)
-    # Users/admins may decline these; the bot still works (no thread context / no DMs).
+    # Users/admins may decline this; the bot still works in channels, just not in DMs.
+    # No channel history scopes: thread follow-ups use the agent's own memory, not Slack history.
     bot_optional:
-      - channels:history
-      - groups:history
       - im:history
       # - mcp:connect
 settings:
@@ -77,7 +74,7 @@ settings:
 # "Use it from Slackbot"). Requires the hub at a public HTTPS URL with SLACK_SIGNING_SECRET set to
 # this app's signing secret. Uncomment, set the URL, and uncomment mcp:connect above.
 # mcp_servers:
-#   listenloom:
+#   meeting-hub:
 #     url: https://your-hub.example.com/mcp
 #     auth_type: slack_identity_auth
 #     icon_emoji: ":spiral_note_pad:"

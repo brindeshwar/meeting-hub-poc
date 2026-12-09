@@ -1,7 +1,7 @@
 """Rebuild chunks and embeddings for stored meetings from their transcripts.
 
-Run this after changing GEMINI_EMBEDDING_MODEL or EMBEDDING_DIMENSIONS (e.g. upgrading from
-gemini-embedding-001 to gemini-embedding-2, whose vectors are not compatible). Summaries, action
+Run this after changing EMBED_MODEL or EMBEDDING_DIMENSIONS (vectors from different models are not
+compatible; e.g. moving from Gemini embeddings to Cloudflare bge-m3). Summaries, action
 items and user stories are kept; only the search index data is rebuilt.
 
 Usage:  uv run python scripts/reembed_meetings.py [--meeting-id ID]
