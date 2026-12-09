@@ -1,0 +1,87 @@
+# The whole system from one repo and one .env (at the repo root, next to this file).
+#
+#   docker compose up --build                     # Jira service + hub + Streamlit
+#   docker compose --profile slack up --build     # ... plus the Slack bot
+#
+# Each container gets only the variables it needs. A name listed without a value is copied
+# from .env (or your shell) when it is set there, and left unset otherwise.
+name: meeting-hub-poc
+
+x-llm-env: &llm-env
+  GOOGLE_API_KEY:
+  GEMINI_MODEL:
+
+services:
+  jira:
+    build:
+      context: .
+      dockerfile: services/jira/Dockerfile
+    environment:
+      <<: *llm-env
+      GEMINI_THINKING_LEVEL:
+      JIRA_URL:
+      JIRA_EMAIL:
+      JIRA_API_TOKEN:
+      JIRA_PROJECT_KEY:
+      JIRA_ISSUE_TYPE:
+      JIRA_SERVICE_API_KEY:
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 5
+
+  hub:
+    build: &hub-build
+      context: .
+      dockerfile: services/hub/Dockerfile
+    environment: &hub-env
+      <<: *llm-env
+      GEMINI_THINKING_EXTRACT:
+      GEMINI_THINKING_ANSWER:
+      GEMINI_EMBEDDING_MODEL:
+      EMBEDDING_DIMENSIONS:
+      SEARCH_MODE:
+      STORE_BACKEND:
+      MONGO_URI:
+      MONGO_DB:
+      MCP_AUTH_TOKEN:
+      SLACK_SIGNING_SECRET:
+      MCP_ALLOWED_HOSTS:
+      JIRA_SERVICE_API_KEY:
+      JIRA_SERVICE_URL: http://jira:8000
+    ports: ["127.0.0.1:8001:8001"]
+    depends_on:
+      jira:
+        condition: service_healthy
+
+  streamlit:
+    build: *hub-build
+    command: ["streamlit", "run", "streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+    environment:
+      MCP_SERVER_URL: http://hub:8001/mcp
+      MCP_AUTH_TOKEN:
+    ports: ["127.0.0.1:8501:8501"]
+    depends_on: [hub]
+
+  slack:
+    build:
+      context: .
+      dockerfile: services/slack/Dockerfile
+    environment:
+      <<: *llm-env
+      GEMINI_THINKING_LEVEL:
+      SLACK_MODE:
+      SLACK_BOT_TOKEN:
+      SLACK_APP_TOKEN:
+      SLACK_SIGNING_SECRET:
+      SLACK_CLIENT_ID:
+      SLACK_CLIENT_SECRET:
+      MCP_AUTH_TOKEN:
+      MCP_SERVER_URL: http://hub:8001/mcp
+    volumes: ["slack-data:/data"]
+    depends_on: [hub]
+    profiles: [slack]   # opt in: docker compose --profile slack up
+
+volumes:
+  slack-data:
