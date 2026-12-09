@@ -1,8 +1,11 @@
-import asyncio
 import logging
 import uuid
 from datetime import UTC, datetime
+from typing import TypedDict
 
+from langgraph.graph import END, START, StateGraph
+
+from meeting_common.observability import run_config
 from meeting_hub.chunking import chunk_transcript
 from meeting_hub.jira_client import JiraServiceClient
 from meeting_hub.llm import LLM
@@ -10,6 +13,7 @@ from meeting_hub.models import (
     Answer,
     Chunk,
     JiraSyncResult,
+    MeetingInsights,
     MeetingRecord,
     SearchHit,
 )
@@ -24,6 +28,16 @@ NO_RESULTS_ANSWER = "I couldn't find anything about that in the stored meetings.
 
 class MeetingNotFoundError(LookupError):
     pass
+
+
+class IngestState(TypedDict, total=False):
+    meeting_id: str
+    title: str
+    transcript: str
+    held_at: datetime
+    insights: MeetingInsights
+    chunks: list[Chunk]
+    meeting: MeetingRecord
 
 
 class MeetingService:
@@ -41,6 +55,42 @@ class MeetingService:
         self._llm = llm
         self._jira = jira
         self._search_mode = search_mode
+        self._ingest_graph = self._build_ingest_graph()
+
+    def _build_ingest_graph(self):
+        """extract ∥ embed → save. Extraction and embedding are independent model calls, so
+        LangGraph runs them in the same step, concurrently; each shows up as a node in traces."""
+        graph = StateGraph(IngestState)
+        graph.add_node("extract", self._extract_node)
+        graph.add_node("embed", self._embed_node)
+        graph.add_node("save", self._save_node)
+        graph.add_edge(START, "extract")
+        graph.add_edge(START, "embed")
+        graph.add_edge(["extract", "embed"], "save")
+        graph.add_edge("save", END)
+        return graph.compile(name="ingest_meeting")
+
+    async def _extract_node(self, state: IngestState) -> IngestState:
+        insights = await self._llm.extract_insights(state["transcript"], state["held_at"].date())
+        return {"insights": insights}
+
+    async def _embed_node(self, state: IngestState) -> IngestState:
+        chunks = await self._embed_chunks(state["meeting_id"], state["title"], state["transcript"])
+        return {"chunks": chunks}
+
+    async def _save_node(self, state: IngestState) -> IngestState:
+        insights = state["insights"]
+        meeting = MeetingRecord(
+            meeting_id=state["meeting_id"],
+            title=state["title"],
+            held_at=state["held_at"],
+            transcript=state["transcript"],
+            summary=insights.summary,
+            action_items=insights.action_items,
+            user_stories=insights.user_stories,
+        )
+        await self._store.save_meeting(meeting, state["chunks"])
+        return {"meeting": meeting}
 
     async def ingest(
         self,
@@ -62,22 +112,11 @@ class MeetingService:
             held_at = held_at.replace(tzinfo=UTC)
         meeting_id = meeting_id or uuid.uuid4().hex
 
-        # Extraction and embedding are independent model calls; run them concurrently.
-        insights, chunks = await asyncio.gather(
-            self._llm.extract_insights(transcript, held_at.date()),
-            self._embed_chunks(meeting_id, title, transcript),
+        result = await self._ingest_graph.ainvoke(
+            IngestState(meeting_id=meeting_id, title=title, transcript=transcript, held_at=held_at),
+            config=run_config("ingest_meeting", meeting_id=meeting_id),
         )
-
-        meeting = MeetingRecord(
-            meeting_id=meeting_id,
-            title=title,
-            held_at=held_at,
-            transcript=transcript,
-            summary=insights.summary,
-            action_items=insights.action_items,
-            user_stories=insights.user_stories,
-        )
-        await self._store.save_meeting(meeting, chunks)
+        meeting, chunks = result["meeting"], result["chunks"]
         logger.info("Ingested meeting %s (%r) with %d chunks", meeting_id, title, len(chunks))
         return meeting
 

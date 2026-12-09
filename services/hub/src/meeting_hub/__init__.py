@@ -1,1 +1,1 @@
-"""ListenLoom meeting hub: an MCP server over meeting transcripts."""
+"""Meeting hub: an MCP server over meeting transcripts."""

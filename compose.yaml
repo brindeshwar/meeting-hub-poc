@@ -8,8 +8,18 @@
 name: meeting-hub-poc
 
 x-llm-env: &llm-env
-  GOOGLE_API_KEY:
-  GEMINI_MODEL:
+  GROQ_API_KEY:
+  NVIDIA_API_KEY:
+  CHAT_MODEL:
+  EXTRACT_MODEL:
+  FALLBACK_CHAT_MODEL:
+  LLM_MAX_ATTEMPTS:
+  LANGSMITH_TRACING:
+  LANGSMITH_API_KEY:
+  LANGSMITH_PROJECT:
+  LANGFUSE_PUBLIC_KEY:
+  LANGFUSE_SECRET_KEY:
+  LANGFUSE_BASE_URL:
 
 services:
   jira:
@@ -18,7 +28,6 @@ services:
       dockerfile: services/jira/Dockerfile
     environment:
       <<: *llm-env
-      GEMINI_THINKING_LEVEL:
       JIRA_URL:
       JIRA_EMAIL:
       JIRA_API_TOKEN:
@@ -37,9 +46,9 @@ services:
       dockerfile: services/hub/Dockerfile
     environment: &hub-env
       <<: *llm-env
-      GEMINI_THINKING_EXTRACT:
-      GEMINI_THINKING_ANSWER:
-      GEMINI_EMBEDDING_MODEL:
+      CLOUDFLARE_ACCOUNT_ID:
+      CLOUDFLARE_API_TOKEN:
+      EMBED_MODEL:
       EMBEDDING_DIMENSIONS:
       SEARCH_MODE:
       STORE_BACKEND:
@@ -70,7 +79,7 @@ services:
       dockerfile: services/slack/Dockerfile
     environment:
       <<: *llm-env
-      GEMINI_THINKING_LEVEL:
+      MONGO_URI:                # agent memory (optional)
       SLACK_MODE:
       SLACK_BOT_TOKEN:
       SLACK_APP_TOKEN:

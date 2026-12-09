@@ -16,7 +16,7 @@ from meeting_hub.client import HubToolError, call_tool
 SERVER_URL = os.getenv("MCP_SERVER_URL", "http://127.0.0.1:8001/mcp")
 AUTH_TOKEN = os.getenv("MCP_AUTH_TOKEN") or None
 
-st.set_page_config(page_title="ListenLoom Meeting Hub", page_icon="🗣️", layout="wide")
+st.set_page_config(page_title="Meeting Hub", page_icon="🗣️", layout="wide")
 
 
 def tool(name: str, **arguments: Any) -> Any:
@@ -46,7 +46,7 @@ def render_jira_results(result: dict[str, Any]) -> None:
         st.markdown(f"- `{row['status']}` {row['summary']}{link}")
 
 
-st.title("🗣️ ListenLoom Meeting Hub")
+st.title("🗣️ Meeting Hub")
 st.caption(f"Connected to MCP server: `{SERVER_URL}`")
 
 ask_tab, meetings_tab, add_tab = st.tabs(["Ask", "Meetings", "Add meeting"])

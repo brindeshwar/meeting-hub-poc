@@ -88,7 +88,7 @@ def test_signature_helper_matches_slacks_documented_example():
 
 
 def settings(**overrides) -> Settings:
-    return Settings(_env_file=None, google_api_key="k", store_backend="memory", **overrides)
+    return Settings(_env_file=None, store_backend="memory", **overrides)
 
 
 async def test_full_app_requires_auth_and_accepts_a_public_host(service):

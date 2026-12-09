@@ -1,4 +1,13 @@
-from google.genai import types
+"""The LangGraph agent with scripted fake chat models and the fake hub (no network)."""
+
+from typing import Any
+
+import pytest
+from langchain_core.language_models import BaseChatModel
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from mcp.types import Tool
 
 from slack_bot.agent import (
     NO_ANSWER_REPLY,
@@ -12,151 +21,146 @@ from slack_bot.hub import HubError
 from tests.conftest import FakeHub
 
 
-def chunk(*parts: types.Part) -> types.GenerateContentResponse:
-    return types.GenerateContentResponse(
-        candidates=[types.Candidate(content=types.Content(role="model", parts=list(parts)))]
+class ScriptedModel(BaseChatModel):
+    """Returns the scripted messages in order; records what it was sent. Supports tools."""
+
+    script: list[Any]
+    seen: list[list[BaseMessage]] = []
+    bound_tools: list[str] = []
+
+    @property
+    def _llm_type(self) -> str:
+        return "scripted"
+
+    def bind_tools(self, tools, **kwargs):
+        self.bound_tools = [t.name if hasattr(t, "name") else t["name"] for t in tools]
+        return self
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
+        self.seen.append(list(messages))
+        step = self.script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return ChatResult(generations=[ChatGeneration(message=step)])
+
+
+class StreamingTextModel(GenericFakeChatModel):
+    """Streams its text answer in pieces, like a real provider; never calls tools."""
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
+def call(name: str, args: dict | None = None, id: str = "call-1") -> AIMessage:
+    return AIMessage("", tool_calls=[{"name": name, "args": args or {}, "id": id}])
+
+
+async def collect(agent: MeetingAgent, question: str, thread_id: str = "T:C:1"):
+    return [event async for event in agent.stream(question, thread_id=thread_id)]
+
+
+def text_of(events) -> str:
+    return "".join(e.text for e in events if isinstance(e, TextDelta))
+
+
+async def test_streams_text_deltas_from_a_streaming_model():
+    model = StreamingTextModel(messages=iter([AIMessage("Eve owns it.")]))
+    events = await collect(MeetingAgent(FakeHub(), model), "who?")
+    deltas = [e for e in events if isinstance(e, TextDelta)]
+    assert len(deltas) > 1  # streamed in pieces, not one blob
+    assert text_of(events) == "Eve owns it."
+
+
+async def test_tool_call_produces_task_events_and_feeds_the_result_back():
+    hub = FakeHub({"ask_meetings": {"answer": "Eve owns rollback", "sources": []}})
+    model = ScriptedModel(
+        script=[call("ask_meetings", {"question": "who owns rollback?"}), AIMessage("Eve.")]
     )
+    events = await collect(MeetingAgent(hub, model), "who owns rollback?")
+
+    assert events[0] == ToolStarted("call-1", "ask_meetings", "Searching meetings")
+    assert events[1] == ToolFinished("call-1", "ask_meetings", "Searching meetings", ok=True)
+    assert text_of(events) == "Eve."
+    assert hub.calls == [("ask_meetings", {"question": "who owns rollback?"})]
+    tool_reply = model.seen[1][-1]
+    assert isinstance(tool_reply, ToolMessage) and "Eve owns rollback" in tool_reply.content
+    assert set(model.bound_tools) == {"ask_meetings", "get_latest_meeting", "create_jira_tasks"}
 
 
-def text(value: str) -> types.Part:
-    return types.Part.from_text(text=value)
+async def test_tool_errors_are_given_to_the_model_and_marked_failed():
+    hub = FakeHub({"create_jira_tasks": HubError("Jira is down")})
+    model = ScriptedModel(script=[call("create_jira_tasks"), AIMessage("Jira is down, sorry.")])
+    events = await collect(MeetingAgent(hub, model), "make tickets")
+
+    finished = next(e for e in events if isinstance(e, ToolFinished))
+    assert finished.ok is False and finished.title == "Talking to Jira"
+    assert "Jira is down" in model.seen[1][-1].content
 
 
-def call(name: str, args: dict, signature: bytes | None = None) -> types.Part:
-    part = types.Part.from_function_call(name=name, args=args)
-    if signature:
-        part.thought_signature = signature  # Gemini 3 attaches these to function calls
-    return part
+async def test_unknown_tools_use_the_hub_title():
+    hub = FakeHub({"list_speakers": ["Eve"]})
+    hub.tools.append(
+        Tool(name="list_speakers", title="List speakers", inputSchema={"type": "object"})
+    )
+    model = ScriptedModel(script=[call("list_speakers"), AIMessage("Eve.")])
+    events = await collect(MeetingAgent(hub, model), "who spoke?")
+    assert events[0].title == "List speakers"
 
 
-class FakeGemini:
-    """Mimics `client.aio.models.generate_content_stream`: each scripted step is a list of chunks."""
+async def test_follow_up_in_the_same_thread_remembers_the_conversation():
+    model = ScriptedModel(script=[AIMessage("Eve writes the rollback plan."), AIMessage("Eve.")])
+    agent = MeetingAgent(FakeHub(), model)
+    await collect(agent, "what was decided about rollback?", thread_id="T:C:42")
+    await collect(agent, "and who owns that?", thread_id="T:C:42")
 
-    def __init__(self, steps):
-        self.steps = list(steps)
-        self.requests = []
-        self.aio = self
-        self.models = self
-
-    async def generate_content_stream(self, *, model, contents, config):
-        self.requests.append((list(contents), config))
-        chunks = self.steps.pop(0)
-
-        async def iterate():
-            for c in chunks:
-                yield c
-
-        return iterate()
+    second_call = [m.content for m in model.seen[1]]
+    assert "what was decided about rollback?" in second_call
+    assert "Eve writes the rollback plan." in second_call
 
 
-async def collect(agent, question, history=()):
-    return [event async for event in agent.stream(question, history)]
+async def test_other_threads_do_not_share_memory():
+    model = ScriptedModel(script=[AIMessage("first"), AIMessage("second")])
+    agent = MeetingAgent(FakeHub(), model)
+    await collect(agent, "question one", thread_id="T:C:1")
+    await collect(agent, "question two", thread_id="T:C:2")
+    assert "question one" not in [m.content for m in model.seen[1]]
 
 
-async def test_streams_text_deltas_in_order():
-    gemini = FakeGemini([[chunk(text("Eve ")), chunk(text("owns it."))]])
-    events = await collect(MeetingAgent(FakeHub(), client=gemini), "who?")
-    assert events == [TextDelta("Eve "), TextDelta("owns it.")]
+async def test_falls_back_to_the_next_provider():
+    primary = ScriptedModel(script=[RuntimeError("429 Too Many Requests")])
+    fallback = ScriptedModel(script=[AIMessage("from NIM")])
+    events = await collect(MeetingAgent(FakeHub(), primary, fallbacks=[fallback]), "hi")
+    assert text_of(events) == "from NIM"
+
+
+async def test_step_limit_ends_politely():
+    hub = FakeHub({"ask_meetings": {"answer": "?", "sources": []}})
+    model = ScriptedModel(script=[call("ask_meetings", id=f"c{i}") for i in range(5)])
+    events = await collect(MeetingAgent(hub, model, max_steps=2), "loop")
+    assert text_of(events).endswith(STEP_LIMIT_REPLY)
+    assert len(hub.calls) == 2
+
+
+async def test_empty_answer_gets_a_fallback_reply():
+    model = ScriptedModel(script=[AIMessage("")])
+    assert text_of(await collect(MeetingAgent(FakeHub(), model), "hm")) == NO_ANSWER_REPLY
 
 
 async def test_run_joins_the_stream():
-    gemini = FakeGemini([[chunk(text("Hello")), chunk(text("!"))]])
-    reply = await MeetingAgent(FakeHub(), client=gemini).run("hi")
-    assert (reply.text, reply.tools_used) == ("Hello!", [])
-
-
-async def test_exposes_mcp_tools_and_thinking_level_to_gemini():
-    gemini = FakeGemini([[chunk(text("ok"))]])
-    await collect(MeetingAgent(FakeHub(), client=gemini, thinking_level="minimal"), "hi")
-    _, config = gemini.requests[0]
-    names = [d.name for d in config.tools[0].function_declarations]
-    assert names == ["ask_meetings", "get_latest_meeting", "create_jira_tasks"]
-    assert config.automatic_function_calling.disable is True
-    assert config.thinking_config.thinking_level == types.ThinkingLevel.MINIMAL
-
-
-async def test_status_before_tool_call_then_result_fed_back():
-    hub = FakeHub({"ask_meetings": {"answer": "Eve owns it", "sources": []}})
-    gemini = FakeGemini(
-        [
-            [chunk(call("ask_meetings", {"question": "rollback owner"}))],
-            [chunk(text("Eve."))],
-        ]
-    )
-    events = await collect(MeetingAgent(hub, client=gemini), "who owns rollback?")
-
-    assert events == [
-        ToolStarted("tool-1", "ask_meetings", "Searching meetings"),
-        ToolFinished("tool-1", "ask_meetings", "Searching meetings", ok=True),
-        TextDelta("Eve."),
-    ]
-    assert hub.calls == [("ask_meetings", {"question": "rollback owner"})]
-    contents, _ = gemini.requests[1]
-    assert contents[-1].parts[0].function_response.response == {
-        "result": {"answer": "Eve owns it", "sources": []}
-    }
-
-
-async def test_thought_signatures_are_sent_back_unchanged():
     hub = FakeHub({"get_latest_meeting": {"title": "Eng sync"}})
-    gemini = FakeGemini(
-        [
-            [
-                chunk(types.Part(text="planning…", thought=True)),
-                chunk(call("get_latest_meeting", {}, b"sig-1")),
-            ],
-            [chunk(text("Done."))],
-        ]
-    )
-    events = await collect(MeetingAgent(hub, client=gemini), "last meeting?")
-
-    assert TextDelta("planning…") not in events  # thoughts are never shown to users
-    model_turn = gemini.requests[1][0][-2]
-    assert model_turn.role == "model"
-    assert [p.thought for p in model_turn.parts] == [True, None]
-    assert model_turn.parts[1].thought_signature == b"sig-1"
+    model = ScriptedModel(script=[call("get_latest_meeting"), AIMessage("It was Eng sync.")])
+    reply = await MeetingAgent(hub, model).run("last meeting?", thread_id="T:C:9")
+    assert reply.text == "It was Eng sync." and reply.tools_used == ["get_latest_meeting"]
 
 
-async def test_thread_history_is_sent_before_the_question():
-    gemini = FakeGemini([[chunk(text("It's Eve."))]])
-    history = [("user", "what was decided about rollback?"), ("model", "Eve writes a plan.")]
-    await collect(MeetingAgent(FakeHub(), client=gemini), "and who owns that?", history)
-    contents, _ = gemini.requests[0]
-    assert [(c.role, c.parts[0].text) for c in contents] == [
-        *history,
-        ("user", "and who owns that?"),
-    ]
-
-
-async def test_tool_errors_are_given_to_the_model():
-    hub = FakeHub({"get_latest_meeting": HubError("No meetings have been stored yet.")})
-    gemini = FakeGemini(
-        [[chunk(call("get_latest_meeting", {}))], [chunk(text("There are no meetings yet."))]]
-    )
-    agent = MeetingAgent(hub, client=gemini)
-    events = await collect(agent, "last meeting?")
-    contents, _ = gemini.requests[1]
-    assert contents[-1].parts[0].function_response.response == {
-        "error": "No meetings have been stored yet."
-    }
+@pytest.mark.parametrize("size", [10, 10_000])
+async def test_long_tool_results_are_truncated(size):
+    hub = FakeHub({"get_latest_meeting": {"transcript": "x" * size}})
+    model = ScriptedModel(script=[call("get_latest_meeting"), AIMessage("ok")])
+    await collect(MeetingAgent(hub, model, max_result_chars=500), "q")
+    content = model.seen[1][-1].content
     assert (
-        ToolFinished("tool-1", "get_latest_meeting", "Reading the latest meeting", ok=False)
-        in events
+        (len(content) < 600 and "truncated" in content)
+        if size > 500
+        else "truncated" not in content
     )
-    reply_text = "".join(e.text for e in events if isinstance(e, TextDelta))
-    assert reply_text == "There are no meetings yet."
-
-
-async def test_empty_answer_gets_a_fallback():
-    gemini = FakeGemini([[chunk(types.Part(text="hmm", thought=True))]])
-    assert await collect(MeetingAgent(FakeHub(), client=gemini), "?") == [
-        TextDelta(NO_ANSWER_REPLY)
-    ]
-
-
-async def test_stops_after_step_limit():
-    hub = FakeHub({"get_latest_meeting": {"title": "x"}})
-    gemini = FakeGemini([[chunk(call("get_latest_meeting", {}))] for _ in range(3)])
-    reply = await MeetingAgent(hub, client=gemini, max_steps=3).run("loop forever")
-    assert reply.text == STEP_LIMIT_REPLY
-    assert len(hub.calls) == 3

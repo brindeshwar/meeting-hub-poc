@@ -2,12 +2,13 @@ from functools import lru_cache
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
 
+from meeting_common.llm import LLMSettings
 from meeting_common.settings import find_env_file
 
 
-class Settings(BaseSettings):
+class Settings(LLMSettings):
     model_config = SettingsConfigDict(
         env_file=find_env_file(),
         env_ignore_empty=True,  # a blank value in .env means "use the default"
@@ -29,10 +30,10 @@ class Settings(BaseSettings):
     mcp_server_url: str = "http://127.0.0.1:8001/mcp"
     mcp_auth_token: SecretStr | None = None  # same value as the hub's MCP_AUTH_TOKEN
 
-    google_api_key: SecretStr
-    gemini_model: str = "gemini-3.5-flash-lite"
-    # minimal | low | medium | high. "low" helps the agent pick tools reliably at Flash-Lite cost.
-    gemini_thinking_level: Literal["minimal", "low", "medium", "high"] = "low"
+    # Agent memory per Slack thread. With MONGO_URI it survives restarts (same cluster as the hub).
+    mongo_uri: SecretStr | None = None
+    agent_memory_db: str = "meeting_hub_agent"
+    agent_memory_ttl_days: int = 30
 
     # HTTP mode only. Prefixed because the repo shares one .env across services.
     host: str = Field("127.0.0.1", validation_alias="SLACK_HOST")
