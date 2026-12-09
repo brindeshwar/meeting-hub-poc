@@ -19,7 +19,9 @@ Streamlit / any MCP client ──MCP──┘
 | `services/hub` | `meeting-hub` (`meeting_hub`) | MCP server: stores transcripts, extracts insights, answers questions with hybrid search, sends action items to Jira |
 | `services/slack` | `slack-bot` (`slack_bot`) | Slack agent and slash commands; talks to the hub only over MCP |
 | `services/jira` | `jira-task-service` (`jira_service`) | FastAPI service that creates/updates Jira tasks idempotently |
-| `packages/common` | `meeting-common` (`meeting_common`) | Code every service shares (settings helpers; LLM + tracing setup) |
+| `packages/common` | `meeting-common` (`meeting_common`) | Code every service shares (settings, LLM + tracing setup, database pool, due-date resolution) |
+| `e2e` | - | Offline end-to-end test: MCP client → hub → Jira service → fake Jira Cloud |
+| `evals` | - | Labelled meetings and questions, scored with the real models (`evals/README.md`) |
 
 The services talk only through the contract in [`docs/INTEGRATION.md`](docs/INTEGRATION.md) (MCP tools,
 the `/tasks` HTTP API, shared schemas). Importing one service's code from another is not allowed;
@@ -39,7 +41,9 @@ Read next: `docs/STATUS.md` (state, backlog, decisions, **handoff log**), `docs/
 | Run the Slack bot | `uv run slack-bot` |
 | Streamlit UI | `uv run streamlit run services/hub/streamlit_app.py` |
 | All checks (= CI) | `uv run python scripts/check.py` |
-| One project's tests | `uv run pytest services/hub` (or `services/slack`, `services/jira`, `packages/common`) |
+| One project's tests | `uv run pytest services/hub` (or `services/slack`, `services/jira`, `packages/common`, `e2e`) |
+| Evals (real models, needs keys) | `uv run python evals/run_evals.py` |
+| Live smoke test of every account | `uv run python scripts/smoke.py` |
 | Lint / format | `uv run ruff check .` / `uv run ruff format .` |
 | Pre-commit | `uv run pre-commit run --all-files` |
 | Everything in Docker | `docker compose up --build` (add `--profile slack` for the bot) |

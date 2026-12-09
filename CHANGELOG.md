@@ -20,6 +20,9 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - **One `.env` at the repo root** for every service, with `.env.example` documenting each variable.
   Blank values now mean "use the default" in every service.
 - `scripts/check.py` runs format, lint and every project's tests.
+- **Evals** (`evals/`): 4 labelled meetings and 10 questions, scored with the real models for action
+  items, exact due dates, answer facts and sources (`uv run python evals/run_evals.py`).
+- **End-to-end test** (`e2e/`): MCP client → hub → Jira service → fake Jira Cloud, offline, in CI.
 - **Free LangChain/LangGraph stack:** Groq `openai/gpt-oss-120b` (agent, answers) and `openai/gpt-oss-20b`
   (extraction) with NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b` as automatic fallback, and Cloudflare Workers AI
   `@cf/baai/bge-m3` embeddings. Every provider retries 429/5xx with backoff.

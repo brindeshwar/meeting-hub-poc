@@ -14,6 +14,7 @@ PROJECTS = {
     "hub": "services/hub",
     "slack": "services/slack",
     "jira": "services/jira",
+    "e2e": "e2e",
 }
 
 

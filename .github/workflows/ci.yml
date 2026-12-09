@@ -60,6 +60,7 @@ jobs:
       - run: uv run pytest -q services/hub
       - run: uv run pytest -q services/slack
       - run: uv run pytest -q services/jira
+      - run: uv run pytest -q e2e
 
   secrets:
     name: Secret scan

@@ -1,0 +1,10 @@
+{"question": "Which channel did Bob want to move ad budget to?", "meeting": "marketing", "facts": [["tiktok"]]}
+{"question": "Who owns the influencer shortlist and when is it due?", "meeting": "marketing", "facts": [["charlie"], ["2026-11-11", "november 11", "11 november", "nov 11"]]}
+{"question": "What did we decide about the orders database?", "meeting": "engineering", "facts": [["postgres"], ["replica"]]}
+{"question": "When is the rollback plan due?", "meeting": "engineering", "facts": [["2026-11-12", "november 12", "12 november", "nov 12"]]}
+{"question": "Who is running the load test?", "meeting": "engineering", "facts": [["grace"]]}
+{"question": "What happened to offline mode?", "meeting": "product", "facts": [["postpone", "delay", "pushed", "deferred"], ["q1", "first quarter"]]}
+{"question": "Which feature ships in release 2.3?", "meeting": "product", "facts": [["dark mode"]]}
+{"question": "How many backend engineers are we hiring?", "meeting": "hiring", "facts": [["two", "2"]]}
+{"question": "By when will the first interviews be scheduled?", "meeting": "hiring", "facts": [["2026-12-10", "december 10", "10 december", "dec 10"]]}
+{"question": "What did we decide about the office move?", "meeting": null, "facts": [["could not find", "couldn't find", "not find", "no information", "not mentioned", "no mention", "don't have", "do not have"]]}

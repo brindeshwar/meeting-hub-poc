@@ -8,16 +8,19 @@
 
 | Check | State | As of |
 |---|---|---|
-| Tests (common 15, hub 62, slack 44, jira 33; Postgres tests need `TEST_DATABASE_URL`) | ✅ passing locally and in CI | 2026-12-09 |
+| Tests (common 33, hub 65, slack 45, jira 33, e2e 2; Postgres tests need `TEST_DATABASE_URL`) | ✅ passing locally and in CI | 2026-12-10 |
+| Evals (`evals/run_evals.py`, real models) | ✅ 100 % action items, due dates, answer facts, sources | 2026-12-10 |
 | Lint / format (ruff, one root config) | ✅ clean | 2026-12-09 |
 | Secret scan over the merged history | ✅ clean (Slack installation files and old `.env` removed) | 2026-12-09 |
 | Docker images (built from the repo root) | ✅ build in CI (one required check per service) | 2026-12-09 |
-| Live LLM / Jira / Slack | ⛔ not verified: new free-tier accounts being set up | 2026-12-09 |
+| Live Groq / NIM / Cloudflare / Neon / Slack | ✅ verified end to end (Slack DM, thread memory, Postgres) | 2026-12-10 |
+| Live Jira | ⛔ not set up yet (done last, by decision) | 2026-12-10 |
 
 ## Known issues / blockers
 
-1. **No live credentials yet.** Accounts (Groq, NVIDIA, Cloudflare, Jira, Slack, tracing) are
-   being created; the old Jira site may be gone after 1.5 years idle, so a new free site may be needed; values go in the root `.env` (see `SETUP.md`).
+1. **No Jira yet.** The old Jira site is gone (1.5 years idle). A new free site, project `MH` and
+   API token are needed (`JIRA_*` in `.env`); until then `create_jira_tasks` fails with a readable
+   error. LangSmith/Langfuse keys are optional and not set.
 2. **Old credentials were compromised:** the first Slack app's tokens and the Google key that were in
    early Slack bot commits. The old Slack apps (`poc_slack`, `ListenLoom`) were deleted on 2026-12-09,
    which revokes their tokens; revoke the old Google key too.
@@ -26,8 +29,8 @@
 
 | # | Item | Notes |
 |---|---|---|
-| 1 | Live end-to-end run | keys in `.env` → Groq/NIM/Cloudflare smoke test → ingest → ask → `create_jira_tasks` dry run → Slack |
-| 2 | Evaluation datasets + `run_evals.py` (LangSmith/Langfuse experiments), end-to-end test | |
+| 1 | Jira: new free site, project `MH`, token; live `create_jira_tasks` dry run, then a real run | last, by decision |
+| 2 | Upload eval runs as LangSmith/Langfuse experiments | needs their keys; tracing already works |
 | 3 | Chunked extraction for very long transcripts | Groq's free 8K tokens/minute; today a long transcript falls through to NIM |
 | 4 | Pagination / date filters for `list_meetings`; speaker filter in `search_meetings` | carried over from the hub |
 | 5 | Delete-meeting tool | needs a confirmation pattern for agents |
@@ -46,10 +49,26 @@
 | 2026-12-09 | Slack thread memory is a LangGraph checkpointer, not `conversations.replies` | no rate-limited history calls, no channel history scopes, the agent also remembers its tool results | reading thread history from Slack each time |
 | 2026-12-10 | Postgres + pgvector on Neon (free) instead of MongoDB Atlas, for both the hub store and Slack agent memory | one `DATABASE_URL`; HNSW vector index + full-text GIN index, fused by RRF in one SQL query; official LangGraph `AsyncPostgresSaver`; any Postgres works (CI uses `pgvector/pgvector`) | Atlas M0 (too much setup), Cloudflare Vectorize + D1 (vector-only, ~4.8K chunks free, no LangGraph saver), local SQLite (data on one PC) |
 | 2026-12-10 | NIM fallback is `nvidia/nemotron-3-ultra-550b-a55b` | NIM retired `openai/gpt-oss-120b` on 2026-09-03 (410 Gone); of the tool-calling models NIM serves, Nemotron 3 Ultra answered a tool call in ~5 s and is NVIDIA's own flagship | `nemotron-3.5-lightning-30b` (faster, weaker), Kimi K3.1 Pro (~20 s), GLM-5.3 Flash (~40 s) |
+| 2026-12-10 | Spoken deadlines are resolved in code; answers quote stored action items | the model got "next Wednesday"/"by Friday" wrong live (a Friday, a Sunday); code is exact for common phrases and the prompt's 14-day calendar covers the rest | trusting the model's date arithmetic; prompt rules alone (tried, still wrong) |
 | 2026-12-09 | LangSmith and Langfuse both supported, each on only when its keys are set | user wanted both; switching is just `.env` | pick one |
 | 2026-12-09 | Tests run once per project | each service has its own `tests` package and fakes; renaming them all would churn every test file | one pytest run with renamed test packages |
 
 ## Handoff log
+
+### 2026-12-10: Claude (Opus 5.5) · Live run, due-date fix, evals, e2e
+**Changed:** NIM fallback is `nvidia/nemotron-3-ultra-550b-a55b` (gpt-oss retired on NIM). Scripts and
+Streamlit read the root `.env`. The Slack bot builds its Postgres checkpointer inside the event loop.
+Due dates: extraction returns the spoken phrase and `meeting_common.dates` resolves it; `ask_meetings`
+gives the answer model the stored action items. Slack manifest enables messaging in the Messages tab.
+New `evals/` (4 meetings, 10 questions) and `e2e/` (MCP → hub → Jira service → fake Jira).
+
+**Verified live:** smoke test of every account except Jira; hub schema created on Neon; seeding;
+Slack DM answers with task cards, thread follow-ups from Postgres memory, correct action-item dates;
+evals 100 %.
+
+**Not verified:** Jira (no site yet); LangSmith/Langfuse (no keys).
+
+**Next:** release v0.4.0, archive the old repos, then Jira last.
 
 ### 2026-12-10: Claude (Opus 5.5) · Postgres (Neon) instead of MongoDB
 **Changed:** `MongoStore` is replaced by `PostgresStore` (pgvector HNSW + full-text GIN, RRF in one

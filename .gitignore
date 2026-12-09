@@ -12,3 +12,4 @@ wheels/
 *.egg-info
 installations/
 .neon
+evals/results/
