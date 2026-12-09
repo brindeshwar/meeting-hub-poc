@@ -37,7 +37,7 @@ This is the system view. Each service's internals are in its own `docs/ARCHITECT
 
 | Piece | Where | What |
 |---|---|---|
-| Chat models | `packages/common` (`meeting_common.llm`) | Groq `openai/gpt-oss-120b` (agent, answers) and `openai/gpt-oss-20b` (extraction), NVIDIA NIM `gpt-oss-120b` as automatic fallback; backoff retries on 429/5xx |
+| Chat models | `packages/common` (`meeting_common.llm`) | Groq `openai/gpt-oss-120b` (agent, answers) and `openai/gpt-oss-20b` (extraction), NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b` as automatic fallback; backoff retries on 429/5xx |
 | Embeddings | `services/hub` (`llm.py`) | Cloudflare Workers AI `@cf/baai/bge-m3`, 1024 dims |
 | Graphs | hub ingest, Slack agent, Jira extraction | LangGraph (`StateGraph`; `create_agent` for the Slack agent) |
 | Memory | `services/slack` | LangGraph checkpointer per Slack thread (Postgres or in-memory) |

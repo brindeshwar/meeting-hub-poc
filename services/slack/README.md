@@ -34,7 +34,7 @@ Answers use Slack's current agent features (November 2026 platform):
   Postgres when `DATABASE_URL` is set, so it survives restarts), so "and who owns that?" works.
 
 Errors are shown as friendly messages, and details go to the log, not the channel. Model: Groq
-`gpt-oss-120b`, with NVIDIA NIM as automatic fallback (both free).
+`gpt-oss-120b`, with NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b` as automatic fallback (both free).
 
 > **Slackbot can also use the meeting hub directly**, through Slack's Slackbot MCP client. See the hub
 > README, *Use it from Slackbot*. The commented `mcp_servers` block in `manifest.yml` is ready for it.

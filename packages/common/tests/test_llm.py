@@ -21,7 +21,7 @@ def test_groq_first_then_nim_with_its_own_model():
         settings(groq_api_key="g", nvidia_api_key="n"), "openai/gpt-oss-20b"
     )
     assert isinstance(groq, ChatGroq) and groq.model_name == "openai/gpt-oss-20b"
-    assert isinstance(nim, ChatOpenAI) and nim.model_name == "openai/gpt-oss-120b"
+    assert isinstance(nim, ChatOpenAI) and nim.model_name == "nvidia/nemotron-3-ultra-550b-a55b"
     assert nim.openai_api_base == llm.NIM_BASE_URL
 
 

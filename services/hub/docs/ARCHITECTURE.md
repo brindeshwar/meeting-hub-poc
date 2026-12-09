@@ -109,8 +109,8 @@ All free tiers, built in `packages/common` (`meeting_common.llm`) and `llm.LangC
 
 | Task | Model | Fallback |
 |---|---|---|
-| Insight extraction (JSON-schema structured output) | Groq `openai/gpt-oss-20b`, reasoning `low` | NVIDIA NIM `openai/gpt-oss-120b` (tool-calling structured output) |
-| Answers (grounded in retrieved excerpts) | Groq `openai/gpt-oss-120b`, reasoning `low` | NVIDIA NIM `openai/gpt-oss-120b` |
+| Insight extraction (JSON-schema structured output) | Groq `openai/gpt-oss-20b`, reasoning `low` | NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b` (tool-calling structured output) |
+| Answers (grounded in retrieved excerpts) | Groq `openai/gpt-oss-120b`, reasoning `low` | NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b` |
 | Embeddings | Cloudflare Workers AI `@cf/baai/bge-m3`, 1024 dims, multilingual | none (retried on 429/5xx) |
 
 Both chat providers retry 429/5xx with exponential backoff (honouring `retry-after`); Groq gets one

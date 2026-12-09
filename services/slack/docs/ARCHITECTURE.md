@@ -91,7 +91,7 @@ can't be listed on the Marketplace, which is the only allowed channel for commer
 
 ## Models
 
-Groq `openai/gpt-oss-120b` (reasoning `low`) with NVIDIA NIM `openai/gpt-oss-120b` as automatic
+Groq `openai/gpt-oss-120b` (reasoning `low`) with NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b` as automatic
 fallback, both free tiers. gpt-oss is reliable at tool calling; Groq serves it fast. Each provider
 retries 429/5xx with backoff.
 
