@@ -12,7 +12,7 @@ Only the latest release on `main` receives fixes.
 
 ## Handling secrets
 
-The services use API keys and tokens (Groq, NVIDIA, Cloudflare, MongoDB Atlas, Jira, Slack, and
+The services use API keys and tokens (Groq, NVIDIA, Cloudflare, Jira, Slack, and
 optionally LangSmith/Langfuse).
 
 - Secrets live only in the repo-root `.env` (gitignored) or in your deployment's secret store.
@@ -55,9 +55,9 @@ in that `.env`. The current setup uses a new Slack app and new keys.
 Slack's API Terms (May and October 2025) restrict how apps store, use and share data from Slack APIs:
 
 - **The bot stores its own thread conversations** (the questions people asked it, tool results and its
-  answers) as LangGraph checkpoints, so follow-ups have context. With `MONGO_URI` set they're kept in
-  MongoDB (`meeting_hub_agent`) and **expire after 30 days** (`AGENT_MEMORY_TTL_DAYS`); otherwise they
-  live in memory until the bot restarts. It doesn't read or store other channel messages.
+  answers) as LangGraph checkpoints, so follow-ups have context. With `DATABASE_URL` set they're kept in
+  Postgres (the `checkpoint*` tables) **until you delete them**; otherwise they live in memory until the
+  bot restarts. To erase all remembered threads, truncate those tables. It doesn't read or store other channel messages.
 - Each question and that thread's context are sent to the LLM providers (Groq, and NVIDIA NIM on
   fallback). Turn on Groq's zero data retention in its console. Keep the bot internal to your own
   workspace unless you've checked each provider's terms for other organisations' data.

@@ -1,4 +1,3 @@
-import asyncio
 import logging
 
 from fastapi import FastAPI, Request
@@ -11,6 +10,7 @@ from slack_bolt.oauth.async_oauth_settings import AsyncOAuthSettings
 from slack_sdk.oauth.installation_store import FileInstallationStore
 from slack_sdk.oauth.state_store import FileOAuthStateStore
 
+from meeting_common.aio import UVICORN_LOOP, run
 from meeting_common.llm import chat_models
 from meeting_common.observability import setup_tracing
 from slack_bot.agent import MeetingAgent
@@ -30,18 +30,21 @@ BOT_SCOPES = [
 
 
 def build_checkpointer(settings: Settings) -> BaseCheckpointSaver:
-    """Per-thread agent memory: MongoDB when MONGO_URI is set (survives restarts), else memory."""
-    if settings.mongo_uri is None:
-        logger.info("Agent memory: in-process (set MONGO_URI to keep it across restarts)")
+    """Per-thread agent memory: Postgres when DATABASE_URL is set (survives restarts), else memory."""
+    if settings.database_url is None:
+        logger.info("Agent memory: in-process (set DATABASE_URL to keep it across restarts)")
         return InMemorySaver()
-    from langgraph.checkpoint.mongodb import MongoDBSaver
-    from pymongo import MongoClient
+    from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
-    logger.info("Agent memory: MongoDB (%s)", settings.agent_memory_db)
-    return MongoDBSaver(
-        MongoClient(settings.mongo_uri.get_secret_value()),
-        db_name=settings.agent_memory_db,
-        ttl=settings.agent_memory_ttl_days * 24 * 3600,
+    from meeting_common.db import LazyPool
+
+    async def create_tables(conn) -> None:
+        await AsyncPostgresSaver(conn).setup()
+
+    logger.info("Agent memory: Postgres")
+    # The pool opens (and creates the checkpoint tables) inside the event loop on first use.
+    return AsyncPostgresSaver(
+        LazyPool(settings.database_url.get_secret_value(), setup=create_tables)
     )
 
 
@@ -120,12 +123,14 @@ def main() -> None:
         assert settings.slack_app_token is not None
         handler = AsyncSocketModeHandler(bolt_app, settings.slack_app_token.get_secret_value())
         logger.info("Starting in Socket Mode")
-        asyncio.run(handler.start_async())
+        run(handler.start_async())
     else:
         import uvicorn
 
         logger.info("Starting HTTP mode on %s:%d", settings.host, settings.port)
-        uvicorn.run(build_http_app(bolt_app), host=settings.host, port=settings.port)
+        uvicorn.run(
+            build_http_app(bolt_app), host=settings.host, port=settings.port, loop=UVICORN_LOOP
+        )
 
 
 if __name__ == "__main__":

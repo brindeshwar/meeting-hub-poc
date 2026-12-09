@@ -55,21 +55,33 @@ Check it: `uv run python scripts/smoke.py nvidia`
 
 Check it: `uv run python scripts/smoke.py cloudflare`. It should report 1024 dimensions.
 
-## 4. Database: MongoDB Atlas M0 (optional for a first run)
+## 4. Database: Neon Postgres (free)
 
-You can skip this step: set `STORE_BACKEND=memory` and leave `MONGO_URI` blank. Meetings and Slack
-thread memory then disappear when the process stops.
+Meetings, embeddings (vector + full-text search) and the Slack bot's thread memory live in one
+Postgres database with pgvector. You can skip this for a first run: with `DATABASE_URL` blank
+everything stays in memory and is lost on restart.
 
-1. At [cloud.mongodb.com](https://cloud.mongodb.com), create a free **M0** cluster.
-2. Under **Database Access**, add a database user with a password.
-3. Under **Network Access**, add your IP address.
-4. On the cluster, click **Connect → Drivers** and copy the `mongodb+srv://…` string, with your
-   password filled in. → `MONGO_URI`
-5. Keep `STORE_BACKEND=mongo`, `MONGO_DB=meeting_hub` and `SEARCH_MODE=hybrid`.
+1. Sign up at [neon.com](https://neon.com) (GitHub or Google login, no card) and create a project.
+2. Install the Neon CLI and sign in: `npm i -g neon@latest`, then `neon login`.
+3. From the repo root, link the project. This writes `DATABASE_URL` (and a few `NEON_*` values)
+   into `.env` and a `.neon` link file (gitignored):
 
-Check it: `uv run python scripts/smoke.py mongo`
+   ```bash
+   neon init -y --org-id <org-id> --project-id <project-id> --no-config --no-agent-setup
+   ```
+
+   `--no-config` skips Neon's `neon.ts`, which is for JavaScript apps. Or copy the connection string
+   from the Neon console (**Connect**) into `DATABASE_URL` yourself.
+
+The hub enables pgvector and creates its tables and indexes on first start; the bot creates its
+memory tables the same way.
+
+Check it: `uv run python scripts/smoke.py postgres`
 
 ## 5. Jira Cloud (free plan)
+
+Free sites that go unused for months are deactivated and later deleted. If your old site is gone,
+just make a new one; your Atlassian account (login) still works.
 
 1. Create a free site at [atlassian.com/software/jira/free](https://www.atlassian.com/software/jira/free).
    → `JIRA_URL=https://<site>.atlassian.net`
@@ -117,11 +129,10 @@ uv run slack-bot                         # Socket Mode
 uv run streamlit run services/hub/streamlit_app.py   # optional web UI
 ```
 
-The first time you use Atlas, run these from `services/hub` once the hub is up:
+To load sample meetings, run this from `services/hub` once the hub is up:
 
 ```bash
-uv run python scripts/create_search_indexes.py   # vector + text indexes (1024 dims)
-uv run python scripts/seed_meetings.py           # three sample meetings
+uv run python scripts/seed_meetings.py
 ```
 
 Or run everything with Docker: `docker compose up --build`. Add `--profile slack` for the bot.
@@ -146,7 +157,7 @@ See [`services/slack/README.md`](services/slack/README.md).
 | Groq `gpt-oss-120b` | 30 req/min, 1K req/day, 8K tokens/min | 429 → backoff retry, then NVIDIA |
 | NVIDIA NIM | about 40 req/min, with frequent 429s | backoff retry, up to `LLM_MAX_ATTEMPTS` |
 | Cloudflare Workers AI | 10K neurons/day (millions of embedding tokens) | ingest fails with a clear error; retry tomorrow |
-| Atlas M0 | 512 MB storage | writes fail |
+| Neon Free | 1 GB storage and 100 compute-hours a month per project; sleeps after 5 idle minutes | writes fail at 1 GB; the first query after idle takes a second or two |
 | Jira Free | 10 users | none for this POC |
 
 To fit the Groq budget of 8K tokens/min, the code caps:
@@ -159,7 +170,9 @@ To fit the Groq budget of 8K tokens/min, the code caps:
 
 - **`NoLLMConfiguredError` or a 503 from the Jira service**: neither `GROQ_API_KEY` nor `NVIDIA_API_KEY` is set.
 - **401 from the hub**: `MCP_AUTH_TOKEN` differs between the processes. Everything reads the same root `.env`.
-- **Search returns nothing on Atlas**: run `create_search_indexes.py` and wait about a minute for the
-  indexes to build.
+- **Search returns nothing**: no meetings are stored yet. Run `seed_meetings.py`. Without
+  `DATABASE_URL`, meetings vanish when the hub restarts.
+- **`SSL`/connection errors to Neon**: the free compute sleeps when idle; the first query wakes it
+  (a second or two). Check `uv run python scripts/smoke.py postgres`.
 - **The bot doesn't answer**: check that `SLACK_APP_TOKEN` has `connections:write` and that you
   reinstalled the app after changing the manifest.

@@ -15,7 +15,7 @@ This is the system view. Each service's internals are in its own `docs/ARCHITECT
  Streamlit (services/hub/streamlit_app.py) ───────────────────────────────────────MCP──┤
                                                                                          ▼
                 ┌──────────────────────── services/hub ─────────────────────────────────────┐
-                │ MCP server (auth, tools) ─► MeetingService ─► store (Atlas | memory)      │
+                │ MCP server (auth, tools) ─► MeetingService ─► store (Postgres | memory)   │
                 │                                          ├─► LLM (extract, embed, answer) │
                 │                                          └─► Jira client ──HTTP POST /tasks──┐
                 └────────────────────────────────────────────────────────────────────────────┘ │
@@ -25,7 +25,7 @@ This is the system view. Each service's internals are in its own `docs/ARCHITECT
 ```
 
 - **The hub owns the data.** Transcripts, insights (summary, action items, user stories) and search
-  chunks live in MongoDB Atlas (or in memory). Every client goes through the hub's MCP tools, so a new
+  chunks live in Postgres with pgvector (Neon; or in memory). Every client goes through the hub's MCP tools, so a new
   tool shows up in Slack, Slackbot and Streamlit without client changes.
 - **The Jira service owns Jira.** It turns action items into tasks idempotently (one label per item)
   and can also extract items from a raw transcript on its own.
@@ -40,7 +40,7 @@ This is the system view. Each service's internals are in its own `docs/ARCHITECT
 | Chat models | `packages/common` (`meeting_common.llm`) | Groq `openai/gpt-oss-120b` (agent, answers) and `openai/gpt-oss-20b` (extraction), NVIDIA NIM `gpt-oss-120b` as automatic fallback; backoff retries on 429/5xx |
 | Embeddings | `services/hub` (`llm.py`) | Cloudflare Workers AI `@cf/baai/bge-m3`, 1024 dims |
 | Graphs | hub ingest, Slack agent, Jira extraction | LangGraph (`StateGraph`; `create_agent` for the Slack agent) |
-| Memory | `services/slack` | LangGraph checkpointer per Slack thread (MongoDB or in-memory) |
+| Memory | `services/slack` | LangGraph checkpointer per Slack thread (Postgres or in-memory) |
 | Tracing | `meeting_common.observability` | LangSmith and/or Langfuse, each on when its keys are set |
 | MCP → LangChain | `services/slack` (`mcp_tools.py`) | own bridge; `langchain-mcp-adapters` requires `mcp<2` |
 

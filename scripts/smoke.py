@@ -3,11 +3,10 @@
     uv run python scripts/smoke.py            # everything that has a value in .env
     uv run python scripts/smoke.py groq jira  # only some
 
-Nothing is created or changed anywhere: a tiny chat completion, one embedding, a Mongo ping,
-Jira's /myself and the project, and Slack's auth.test.
+Nothing is created or changed anywhere: a tiny chat completion, one embedding, a
+Postgres version check, Jira's /myself and the project, and Slack's auth.test.
 """
 
-import asyncio
 import sys
 import time
 from collections.abc import Awaitable, Callable
@@ -15,6 +14,7 @@ from collections.abc import Awaitable, Callable
 import httpx
 
 from jira_service.config import Settings as JiraSettings
+from meeting_common.aio import run
 from meeting_common.llm import NIM_BASE_URL
 from meeting_hub.config import Settings as HubSettings
 from slack_bot.config import Settings as SlackSettings
@@ -23,7 +23,7 @@ PING = [{"role": "user", "content": "Reply with the single word: pong"}]
 
 
 def _hub() -> HubSettings:
-    return HubSettings(store_backend="memory")
+    return HubSettings()
 
 
 async def groq() -> str:
@@ -66,24 +66,20 @@ async def cloudflare() -> str:
     return f"{s.embed_model} returns {len(vector)} dims"
 
 
-async def mongo() -> str:
-    from pymongo import AsyncMongoClient
+async def postgres() -> str:
+    import psycopg
 
-    s = _hub()
-    if not s.mongo_uri:
-        raise SkipCheck("MONGO_URI is empty (STORE_BACKEND=memory works without it)")
-    client = AsyncMongoClient(s.mongo_uri.get_secret_value(), serverSelectionTimeoutMS=10_000)
-    try:
-        await client.admin.command("ping")
-        version = (await client.server_info())["version"]
-        indexes = [
-            i["name"]
-            async for i in await client[s.mongo_db][s.chunks_collection].list_search_indexes()
-        ]
-    finally:
-        await client.close()
-    note = ", ".join(indexes) if indexes else "no search indexes yet: run create_search_indexes.py"
-    return f"MongoDB {version} reachable; {note}"
+    s = HubSettings()
+    if not s.database_url:
+        raise SkipCheck("DATABASE_URL is empty (meetings and bot memory stay in memory)")
+    url = s.database_url.get_secret_value()
+    async with await psycopg.AsyncConnection.connect(url, connect_timeout=15) as conn:
+        version = (await (await conn.execute("SHOW server_version")).fetchone())[0]
+        row = await (
+            await conn.execute("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
+        ).fetchone()
+    vector = f"pgvector {row[0]}" if row else "pgvector not enabled yet (the hub enables it)"
+    return f"Postgres {version}; {vector}"
 
 
 async def jira() -> str:
@@ -124,7 +120,7 @@ CHECKS: dict[str, Callable[[], Awaitable[str]]] = {
     "groq": groq,
     "nvidia": nvidia,
     "cloudflare": cloudflare,
-    "mongo": mongo,
+    "postgres": postgres,
     "jira": jira,
     "slack": slack,
 }
@@ -151,4 +147,4 @@ if __name__ == "__main__":
     unknown = [n for n in chosen if n not in CHECKS]
     if unknown:
         sys.exit(f"unknown check(s): {', '.join(unknown)}; choose from {', '.join(CHECKS)}")
-    sys.exit(1 if asyncio.run(main(chosen)) else 0)
+    sys.exit(1 if run(main(chosen)) else 0)

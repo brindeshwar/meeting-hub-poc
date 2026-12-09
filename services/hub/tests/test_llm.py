@@ -42,7 +42,7 @@ class FakeEmbeddings(Embeddings):
 
 
 def settings(**overrides) -> Settings:
-    return Settings(_env_file=None, store_backend="memory", llm_max_attempts=3, **overrides)
+    return Settings(_env_file=None, llm_max_attempts=3, **overrides)
 
 
 def hit(i: int, text: str = "x" * 100) -> SearchHit:

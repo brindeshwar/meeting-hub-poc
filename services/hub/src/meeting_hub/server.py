@@ -9,6 +9,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel
 
+from meeting_common.aio import UVICORN_LOOP
 from meeting_common.observability import setup_tracing
 from meeting_hub.auth import HubAuthMiddleware
 from meeting_hub.config import Settings, get_settings
@@ -17,7 +18,7 @@ from meeting_hub.llm import LangChainLLM, LLMError
 from meeting_hub.models import Answer, JiraSyncResult, MeetingRecord, SearchHit
 from meeting_hub.service import MeetingNotFoundError, MeetingService
 from meeting_hub.slack_blocks import jira_blocks, meeting_blocks
-from meeting_hub.store import InMemoryStore, MeetingStore, MongoStore
+from meeting_hub.store import InMemoryStore, MeetingStore, PostgresStore
 
 logger = logging.getLogger(__name__)
 
@@ -132,17 +133,12 @@ def _with_blocks(model: BaseModel, blocks: list[dict]) -> CallToolResult:
 
 def build_service(settings: Settings) -> MeetingService:
     store: MeetingStore
-    if settings.store_backend == "memory":
+    if settings.database_url is None:
+        logger.warning("DATABASE_URL is not set: meetings are kept in memory and lost on restart")
         store = InMemoryStore()
     else:
-        assert settings.mongo_uri is not None  # enforced by Settings
-        store = MongoStore(
-            settings.mongo_uri.get_secret_value(),
-            settings.mongo_db,
-            meetings_collection=settings.meetings_collection,
-            chunks_collection=settings.chunks_collection,
-            vector_index_name=settings.vector_index_name,
-            text_index_name=settings.text_index_name,
+        store = PostgresStore(
+            settings.database_url.get_secret_value(), dimensions=settings.embedding_dimensions
         )
     llm = LangChainLLM(settings)
     jira = (
@@ -204,10 +200,10 @@ def main() -> None:
         "Starting MCP server on http://%s:%d/mcp (store=%s, auth=%s)",
         settings.mcp_host,
         settings.mcp_port,
-        settings.store_backend,
+        "postgres" if settings.database_url else "memory",
         "+".join(auth) or "NONE (localhost only!)",
     )
-    uvicorn.run(app, host=settings.mcp_host, port=settings.mcp_port)
+    uvicorn.run(app, host=settings.mcp_host, port=settings.mcp_port, loop=UVICORN_LOOP)
 
 
 if __name__ == "__main__":

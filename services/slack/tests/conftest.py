@@ -67,3 +67,14 @@ class Recorder:
 @pytest.fixture
 def recorder() -> Recorder:
     return Recorder()
+
+
+@pytest.fixture(scope="session")
+def event_loop_policy():
+    """psycopg's async driver needs a selector loop; Windows defaults to the proactor loop."""
+    import asyncio
+    import sys
+
+    if sys.platform == "win32":
+        return asyncio.WindowsSelectorEventLoopPolicy()
+    return asyncio.DefaultEventLoopPolicy()

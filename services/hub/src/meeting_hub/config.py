@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import NoDecode, SettingsConfigDict
 
 from meeting_common.llm import LLMSettings
@@ -27,18 +27,12 @@ class Settings(LLMSettings):
     # Excerpts sent to the answer model, in characters. Groq's free tier allows 8K tokens a minute.
     answer_context_chars: int = 12_000
 
-    # "hybrid" fuses vector and full-text search (catches names, acronyms, ticket IDs);
-    # "vector" is semantic only and needs no Atlas Search text index.
+    # "hybrid" fuses vector and keyword rankings (catches names, acronyms, ticket IDs);
+    # "vector" is semantic only.
     search_mode: Literal["hybrid", "vector"] = "hybrid"
 
-    # "memory" keeps everything in-process (handy for demos); "mongo" uses MongoDB Atlas.
-    store_backend: Literal["mongo", "memory"] = "mongo"
-    mongo_uri: SecretStr | None = None
-    mongo_db: str = "meeting_hub"
-    meetings_collection: str = "meeting_records"
-    chunks_collection: str = "meeting_chunks"
-    vector_index_name: str = "meeting_chunks_vector_index"
-    text_index_name: str = "meeting_chunks_text_index"
+    # Postgres with pgvector (Neon's free tier, or local). Unset: meetings live in memory only.
+    database_url: SecretStr | None = None
 
     mcp_host: str = "127.0.0.1"
     mcp_port: int = 8001
@@ -58,12 +52,6 @@ class Settings(LLMSettings):
         if isinstance(value, str):
             return [h.strip() for h in value.split(",") if h.strip()]
         return value
-
-    @model_validator(mode="after")
-    def _mongo_needs_uri(self) -> "Settings":
-        if self.store_backend == "mongo" and self.mongo_uri is None:
-            raise ValueError("MONGO_URI is required when STORE_BACKEND=mongo")
-        return self
 
 
 @lru_cache

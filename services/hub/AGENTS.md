@@ -18,7 +18,8 @@ Read next: `docs/ARCHITECTURE.md` (how this service works), the root
 | Task | Command |
 |---|---|
 | Run the MCP server | `uv run meeting-hub` (serves `http://127.0.0.1:8001/mcp`) |
-| Run without a database | `STORE_BACKEND=memory` in `.env`, then `uv run meeting-hub` |
+| Run without a database | leave `DATABASE_URL` blank, then `uv run meeting-hub` |
+| Postgres store tests | `TEST_DATABASE_URL=postgresql://…` (throwaway DB with pgvector), then `uv run pytest services/hub` |
 | Web UI | `uv run streamlit run services/hub/streamlit_app.py` |
 | Seed sample meetings | `uv run python services/hub/scripts/seed_meetings.py` (server must be running) |
 | Tests | `uv run pytest services/hub` |
@@ -33,7 +34,7 @@ src/meeting_hub/
   server.py       MCP tool definitions only (thin). create_server(service), build_service(settings), main()
                   (host/port are passed to `run()`, not the constructor, in mcp 2.x)
   service.py      MeetingService: all business logic (ingest runs as a LangGraph graph). Must NOT import mcp.
-  store.py        MeetingStore protocol + MongoStore ($rankFusion hybrid search) + InMemoryStore (same fusion)
+  store.py        MeetingStore protocol + PostgresStore (pgvector HNSW + full-text, RRF in SQL) + InMemoryStore (same fusion in Python)
   llm.py          LLM protocol + LangChainLLM (Cloudflare embeddings; Groq/NIM extraction and answers)
   chunking.py     transcript → utterances → ~800-char chunks (pure functions)
   jira_client.py  JiraServiceClient (httpx) → Jira service POST /tasks
@@ -41,7 +42,7 @@ src/meeting_hub/
   models.py       Pydantic models. ActionItem / JiraSyncResult are part of the contract between services
   config.py       Settings (pydantic-settings). The ONLY place env vars are read
 streamlit_app.py  UI; talks to the server through MCP only
-scripts/          seed_meetings.py, create_search_indexes.py, reembed_meetings.py
+scripts/          seed_meetings.py, reembed_meetings.py
 tests/            conftest.py (FakeLLM, fixtures), unit + in-memory MCP end-to-end tests
 ```
 
@@ -72,7 +73,7 @@ tests/            conftest.py (FakeLLM, fixtures), unit + in-memory MCP end-to-e
 - Adding a new tool or optional parameter is not breaking; still document it in `INTEGRATION.md`.
 
 **Data**
-- Embedding model and dimensions (`@cf/baai/bge-m3`, 1024) must match the Atlas index. Changing the
+- Embedding model and dimensions (`@cf/baai/bge-m3`, 1024) must match the stored vectors. Changing the
   model means running `scripts/reembed_meetings.py` (vector spaces are incompatible across models);
   changing dimensions also means recreating the vector index. Record it in the decision log.
 - Model defaults live in `meeting_common.llm.LLMSettings` (`CHAT_MODEL` gpt-oss-120b for answers,
@@ -84,7 +85,7 @@ tests/            conftest.py (FakeLLM, fixtures), unit + in-memory MCP end-to-e
   test enforces it).
 
 **Tests**
-- No network in tests: no real LLM, embeddings, MongoDB, Jira or HTTP. Use `FakeLLM`, `InMemoryStore`,
+- No network in tests: no real LLM, embeddings, Jira or HTTP. Use `FakeLLM`, `InMemoryStore`,
   `httpx.MockTransport`, and LangChain fakes (`GenericFakeChatModel`, `RunnableLambda`) for `LangChainLLM`.
 - Every bug fix comes with a test that fails without the fix.
 - MCP-level behaviour is tested with `async with mcp.Client(create_server(service)) as client:`
@@ -114,4 +115,6 @@ this service as the commit scope (`feat(hub): …`) and write handoffs in the ro
 - `MCPServer` (mcp 2.x; formerly `FastMCP`) turns on DNS-rebinding protection when bound to `127.0.0.1`. In Docker it binds
   `0.0.0.0` (`MCP_HOST`) so other containers can reach `http://hub:8001/mcp`.
 - `MCPServer` wraps non-object return values as `{"result": ...}`. `client.unwrap_result` handles it.
-- MongoDB returns tz-aware datetimes only because the client uses `tz_aware=True`. Keep it.
+- `held_at` is `timestamptz` and the record is JSONB; keep timestamps tz-aware (UTC) on the way in.
+- The `chunks.embedding` column is `vector(EMBEDDING_DIMENSIONS)`. Changing dimensions means dropping `chunks` (the hub recreates it) and re-embedding.
+- On Windows, psycopg async needs a selector event loop: start event loops with `meeting_common.aio.run` / `UVICORN_LOOP`, never plain `asyncio.run`.

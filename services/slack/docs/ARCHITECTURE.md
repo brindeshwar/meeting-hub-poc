@@ -15,7 +15,7 @@ Slack ─(Socket Mode | HTTP+OAuth)─► Bolt AsyncApp ──► handlers.regis
                                                        └─ app_mention/DM ─► answer ─► MeetingAgent.stream()
                                                                                              │
           LangChain create_agent (Groq → NIM fallback) ◄── hub tools via mcp_tools.py ───────┤
-                                    thread memory ◄── LangGraph checkpointer (MongoDB | memory)┘
+                                    thread memory ◄── LangGraph checkpointer (Postgres | memory)┘
 ```
 
 | Module | Responsibility |
@@ -42,8 +42,8 @@ any assignee warnings.
    via `is_user_dm`, which skips edits, joins and our own messages.
 2. **Thread follow-ups:** the agent's checkpointer keeps each thread's conversation (questions, tool
    results, answers) under `team:channel:thread_ts`, so "and who owns that?" works without reading Slack
-   history. With `MONGO_URI` it lives in MongoDB (`meeting_hub_agent`, 30-day TTL) and survives restarts;
-   otherwise it's in-process. Messages people post in the thread without mentioning the bot aren't seen.
+   history. With `DATABASE_URL` it lives in Postgres (`AsyncPostgresSaver`, tables
+   created on first use) and survives restarts; otherwise it's in-process. Messages people post in the thread without mentioning the bot aren't seen.
 3. **Agent session:** `agents.sessions.setStatus(processing, title=question)` gives Slack's native
    *Working…* UI and stop button. If the app isn't declared as an agent, this falls back once to Bolt's
    `set_status`, the legacy `assistant.threads.setStatus` call, which Slack keeps through its compatibility bridge.

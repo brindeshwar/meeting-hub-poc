@@ -45,7 +45,7 @@ manifest.yml     Slack app definition (scopes, slash commands, events). Keep it 
 - **Keep handlers thin and testable.** Logic goes in plain functions (`meeting_command`, …) that take
   `respond`/`client`/`hub`/`agent` as arguments. `register()` only adapts Bolt's signature.
 - **No business logic here.** If you need data the hub doesn't expose, add a tool to the hub (see
-  its `docs/ARCHITECTURE.md` → Extending) rather than reaching into MongoDB or Jira from the bot.
+  its `docs/ARCHITECTURE.md` → Extending) rather than reaching into the hub's storage or Jira from the bot.
 - **Contract:** this bot relies on the tool names and result fields listed in the hub's
   `INTEGRATION.md` (`get_latest_meeting` → `title`, `held_at`, `summary`, `action_items`,
   `user_stories`; `create_jira_tasks` → `message`, `results[]`). If they change, update

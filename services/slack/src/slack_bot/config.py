@@ -30,10 +30,8 @@ class Settings(LLMSettings):
     mcp_server_url: str = "http://127.0.0.1:8001/mcp"
     mcp_auth_token: SecretStr | None = None  # same value as the hub's MCP_AUTH_TOKEN
 
-    # Agent memory per Slack thread. With MONGO_URI it survives restarts (same cluster as the hub).
-    mongo_uri: SecretStr | None = None
-    agent_memory_db: str = "meeting_hub_agent"
-    agent_memory_ttl_days: int = 30
+    # Agent memory per Slack thread, in the same Postgres as the hub. Unset: lost on restart.
+    database_url: SecretStr | None = None
 
     # HTTP mode only. Prefixed because the repo shares one .env across services.
     host: str = Field("127.0.0.1", validation_alias="SLACK_HOST")

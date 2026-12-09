@@ -7,7 +7,7 @@ everything goes through the hub's MCP tools, so Slack, the Streamlit UI and any 
 Desktop, an IDE, …) all see the same meetings.
 
 ```
-Slack ──► this bot ──MCP (HTTP)──► Meeting hub ──► MongoDB Atlas
+Slack ──► this bot ──MCP (HTTP)──► Meeting hub ──► Postgres
                                         └──HTTP──► Jira Task Service ──► Jira Cloud
 ```
 
@@ -30,8 +30,8 @@ Answers use Slack's current agent features (November 2026 platform):
 - **Streamed answers** that appear as they're generated. Each tool call shows as a **task card**
   ("Searching meetings" → complete / error).
 - **Feedback buttons** (👍 / 👎) under every answer.
-- **Thread follow-ups:** the agent remembers each thread's conversation (LangGraph checkpointer, in
-  MongoDB when `MONGO_URI` is set), so "and who owns that?" works.
+- **Thread follow-ups:** the agent remembers each thread's conversation (LangGraph checkpointer in
+  Postgres when `DATABASE_URL` is set, so it survives restarts), so "and who owns that?" works.
 
 Errors are shown as friendly messages, and details go to the log, not the channel. Model: Groq
 `gpt-oss-120b`, with NVIDIA NIM as automatic fallback (both free).

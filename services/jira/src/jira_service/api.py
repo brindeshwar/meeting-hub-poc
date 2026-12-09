@@ -12,6 +12,7 @@ from jira_service.jira_api import JiraAPI
 from jira_service.models import ExtractedActionItems, SyncRequest, SyncResponse, TranscriptRequest
 from jira_service.sync import TaskSyncService
 from meeting_common import llm as providers
+from meeting_common.aio import UVICORN_LOOP
 from meeting_common.observability import setup_tracing
 
 logger = logging.getLogger(__name__)
@@ -136,7 +137,7 @@ def main() -> None:
     )
     settings = get_settings()
     setup_tracing(settings, "jira")
-    uvicorn.run(app, host=settings.host, port=settings.port)
+    uvicorn.run(app, host=settings.host, port=settings.port, loop=UVICORN_LOOP)
 
 
 if __name__ == "__main__":

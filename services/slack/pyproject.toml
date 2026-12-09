@@ -13,12 +13,11 @@ dependencies = [
     "langchain>=1.5,<2",
     "langchain-core>=1.9,<2",
     "langgraph>=1.2,<2",
-    "langgraph-checkpoint-mongodb>=0.5,<1",
-    "pymongo>=4.13,<5",
     "fastapi>=0.115,<1",
     "uvicorn[standard]>=0.35,<1",
     "pydantic>=2.11,<3",
     "pydantic-settings>=2.10,<3",
+    "langgraph-checkpoint-postgres>=3.2,<4",
 ]
 
 [project.scripts]

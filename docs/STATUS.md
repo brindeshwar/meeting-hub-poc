@@ -8,19 +8,19 @@
 
 | Check | State | As of |
 |---|---|---|
-| Tests (common 15, hub 56, slack 42, jira 33) | ✅ passing locally and in CI | 2026-12-09 |
+| Tests (common 15, hub 62, slack 44, jira 33; Postgres tests need `TEST_DATABASE_URL`) | ✅ passing locally and in CI | 2026-12-09 |
 | Lint / format (ruff, one root config) | ✅ clean | 2026-12-09 |
 | Secret scan over the merged history | ✅ clean (Slack installation files and old `.env` removed) | 2026-12-09 |
 | Docker images (built from the repo root) | ✅ build in CI (one required check per service) | 2026-12-09 |
-| Live LLM / Atlas / Jira / Slack | ⛔ not verified: new free-tier accounts being set up | 2026-12-09 |
+| Live LLM / Jira / Slack | ⛔ not verified: new free-tier accounts being set up | 2026-12-09 |
 
 ## Known issues / blockers
 
-1. **No live credentials yet.** Accounts (Groq, NVIDIA, Cloudflare, Atlas, Jira, Slack, tracing) are
-   being created; values go in the root `.env` (see `SETUP.md`).
-2. **Old credentials are compromised:** the first Slack app's tokens and the Google key that were in
-   early Slack bot commits. Revoke them (delete the old Slack app) even though the files are gone from
-   this repo's history.
+1. **No live credentials yet.** Accounts (Groq, NVIDIA, Cloudflare, Jira, Slack, tracing) are
+   being created; the old Jira site may be gone after 1.5 years idle, so a new free site may be needed; values go in the root `.env` (see `SETUP.md`).
+2. **Old credentials were compromised:** the first Slack app's tokens and the Google key that were in
+   early Slack bot commits. The old Slack apps (`poc_slack`, `ListenLoom`) were deleted on 2026-12-09,
+   which revokes their tokens; revoke the old Google key too.
 
 ## Backlog (prioritized)
 
@@ -43,12 +43,29 @@
 | 2026-12-09 | Free stack: Groq `gpt-oss-120b`/`20b`, NVIDIA NIM fallback, Cloudflare `bge-m3` (1024) | everything free; Groq is fast with documented limits; NIM's 429s are common but don't count against its quota, so it is a good retrying fallback; Cloudflare doesn't train on data. Mistral needs payment; Gemini is reserved for other projects | Mistral, Gemini, OpenRouter free models (50 requests/day) |
 | 2026-12-09 | NIM through `ChatOpenAI` (OpenAI-compatible endpoint), not `langchain-nvidia-ai-endpoints` | typed errors and the OpenAI SDK's backoff (honours `retry-after`); the NVIDIA client raises bare `Exception`s and doesn't retry | `ChatNVIDIA` |
 | 2026-12-09 | Our own MCP → LangChain tool bridge (`services/slack/mcp_tools.py`) | every `langchain-mcp-adapters` release requires `mcp<2` (0.3.1 even fails to import with mcp 2); ~50 lines on our `HubSession` | downgrade mcp to 1.x |
-| 2026-12-09 | Slack thread memory is a LangGraph checkpointer, not `conversations.replies` | no rate-limited history calls, no channel history scopes, the agent also remembers its tool results; MongoDB with a 30-day TTL | keep reading Slack history |
-| 2026-12-09 | Keep the hub's own async MongoDB store (server-side `$rankFusion`) instead of `langchain-mongodb`'s retrievers | `MongoDBAtlasHybridSearchRetriever` fuses client-side on sync pymongo and would embed the query itself; ours is async, already tested, and fuses in the database. `langchain-mongodb` is used where it fits: the checkpointer | swap the store to `MongoDBAtlasVectorSearch` |
+| 2026-12-09 | Slack thread memory is a LangGraph checkpointer, not `conversations.replies` | no rate-limited history calls, no channel history scopes, the agent also remembers its tool results | reading thread history from Slack each time |
+| 2026-12-10 | Postgres + pgvector on Neon (free) instead of MongoDB Atlas, for both the hub store and Slack agent memory | one `DATABASE_URL`; HNSW vector index + full-text GIN index, fused by RRF in one SQL query; official LangGraph `AsyncPostgresSaver`; any Postgres works (CI uses `pgvector/pgvector`) | Atlas M0 (too much setup), Cloudflare Vectorize + D1 (vector-only, ~4.8K chunks free, no LangGraph saver), local SQLite (data on one PC) |
 | 2026-12-09 | LangSmith and Langfuse both supported, each on only when its keys are set | user wanted both; switching is just `.env` | pick one |
 | 2026-12-09 | Tests run once per project | each service has its own `tests` package and fakes; renaming them all would churn every test file | one pytest run with renamed test packages |
 
 ## Handoff log
+
+### 2026-12-10: Claude (Opus 5.5) · Postgres (Neon) instead of MongoDB
+**Changed:** `MongoStore` is replaced by `PostgresStore` (pgvector HNSW + full-text GIN, RRF in one
+SQL query; schema created on first use) and Slack thread memory by `AsyncPostgresSaver`, both through
+`meeting_common.db.LazyPool` and one `DATABASE_URL` (blank = in memory). Services start their event
+loops on a selector loop (`meeting_common.aio`), which psycopg needs on Windows. CI runs the Postgres
+tests against a `pgvector/pgvector:pg17` service. pymongo, the Mongo checkpointer,
+`create_search_indexes.py` and the stale per-service `.env.example` files are gone. The Neon project is
+linked with `neon init` (connection strings in `.env`). Old Slack apps deleted.
+
+**Verified:** store tests against InMemoryStore and a local pgvector Postgres (round trip, hybrid and
+vector ranking, re-save, meeting filter); Slack memory across a checkpointer restart; Neon reachable
+through the pooled URL with prepared statements (read-only check).
+
+**Not verified:** the hub creating its schema on Neon (first real start).
+
+**Next:** paste the remaining keys, live end-to-end run, evals; Jira last.
 
 ### 2026-12-09: Claude (Opus 5.5) · Free LangChain/LangGraph stack
 **Changed:** Gemini removed everywhere. `packages/common` builds Groq-first chat models with NIM fallback

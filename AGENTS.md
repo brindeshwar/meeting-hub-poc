@@ -9,7 +9,7 @@ for humans. This file is the source of truth for working in this repo. Each serv
 One repo, three services that each run on their own, plus a small shared package:
 
 ```
-Slack ──► services/slack ──MCP──► services/hub ──► MongoDB Atlas | in-memory
+Slack ──► services/slack ──MCP──► services/hub ──► Postgres + pgvector (Neon) | in-memory
           (Slack agent)           (MCP server)  └──HTTP POST /tasks──► services/jira ──► Jira Cloud
 Streamlit / any MCP client ──MCP──┘
 ```
@@ -55,7 +55,7 @@ Run pytest **once per project**: each service has its own `tests` package and fa
 - **Config:** each service reads settings only through its `config.Settings`. All of them read the one
   root `.env` (found by `meeting_common.settings.find_env_file`). Blank values mean "use the default".
   Names shared by several services mean the same thing everywhere (`MCP_AUTH_TOKEN`,
-  `JIRA_SERVICE_API_KEY`, `MONGO_URI`, provider keys); names for one service carry its prefix
+  `JIRA_SERVICE_API_KEY`, provider keys); names for one service carry its prefix
   (`SLACK_HOST`, `JIRA_SERVICE_PORT`).
 - **Contract:** changing a tool's name/arguments/result, `ActionItem`, or the `/tasks` payload is a
   breaking change. Update `docs/INTEGRATION.md`, both sides, and `CHANGELOG.md` (marked **BREAKING**) in

@@ -1,20 +1,19 @@
-import asyncio
 import logging
 import math
 import re
 from collections import Counter
 from typing import Any, Literal, Protocol
 
-from pymongo import ASCENDING, DESCENDING, AsyncMongoClient
-from pymongo.errors import OperationFailure
-from pymongo.operations import SearchIndexModel
+from psycopg import AsyncConnection
+from psycopg.types.json import Jsonb
 
+from meeting_common.db import LazyPool
 from meeting_hub.models import Chunk, MeetingRecord
 
 logger = logging.getLogger(__name__)
 
 SearchMode = Literal["hybrid", "vector"]
-RRF_K = 60  # standard reciprocal-rank-fusion constant (also Atlas $rankFusion's default)
+RRF_K = 60  # the standard reciprocal-rank-fusion constant
 
 
 class MeetingStore(Protocol):
@@ -38,9 +37,31 @@ class MeetingStore(Protocol):
     async def close(self) -> None: ...
 
 
+def rank(
+    query: str,
+    vector: list[float],
+    candidates: list[Chunk],
+    limit: int,
+    mode: SearchMode = "hybrid",
+) -> list[tuple[Chunk, float]]:
+    """In-memory twin of `PostgresStore.search`: cosine ranking, fused with a keyword ranking by
+    reciprocal rank fusion in hybrid mode."""
+    by_vector = sorted(candidates, key=lambda c: _cosine(vector, c.embedding), reverse=True)
+    if mode == "vector":
+        return [(c, _cosine(vector, c.embedding)) for c in by_vector[:limit]]
+
+    by_keyword = _keyword_ranking(query, candidates)
+    fused: dict[int, float] = {}
+    for ranking in (by_vector, by_keyword):
+        for position, chunk in enumerate(ranking, 1):
+            fused[id(chunk)] = fused.get(id(chunk), 0.0) + 1 / (RRF_K + position)
+    lookup = {id(c): c for c in candidates}
+    best = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)[:limit]
+    return [(lookup[key], score) for key, score in best]
+
+
 class InMemoryStore:
-    """Process-local store for demos and tests. Hybrid search mirrors Atlas: reciprocal-rank
-    fusion of a cosine ranking and a keyword ranking."""
+    """Process-local store for demos and tests; everything is lost on restart."""
 
     def __init__(self) -> None:
         self._meetings: dict[str, MeetingRecord] = {}
@@ -70,109 +91,139 @@ class InMemoryStore:
             if meeting_id
             else [c for chunks in self._chunks.values() for c in chunks]
         )
-        by_vector = sorted(candidates, key=lambda c: _cosine(vector, c.embedding), reverse=True)
-        if mode == "vector":
-            return [(c, _cosine(vector, c.embedding)) for c in by_vector[:limit]]
-
-        by_keyword = _keyword_ranking(query, candidates)
-        fused: dict[int, float] = {}
-        for ranking in (by_vector, by_keyword):
-            for rank, chunk in enumerate(ranking, 1):
-                fused[id(chunk)] = fused.get(id(chunk), 0.0) + 1 / (RRF_K + rank)
-        lookup = {id(c): c for c in candidates}
-        best = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)[:limit]
-        return [(lookup[key], score) for key, score in best]
+        return rank(query, vector, candidates, limit, mode)
 
     async def close(self) -> None:
         return None
 
 
-class MongoStore:
-    """MongoDB Atlas store. Hybrid search = $rankFusion over Atlas Vector Search and Atlas Search."""
+def _schema(dimensions: int) -> list[str]:
+    return [
+        "CREATE EXTENSION IF NOT EXISTS vector",
+        """CREATE TABLE IF NOT EXISTS meetings (
+            meeting_id text PRIMARY KEY,
+            held_at timestamptz NOT NULL,
+            record jsonb NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS meetings_held_at ON meetings (held_at DESC)",
+        f"""CREATE TABLE IF NOT EXISTS chunks (
+            meeting_id text NOT NULL REFERENCES meetings (meeting_id) ON DELETE CASCADE,
+            chunk_index int NOT NULL,
+            meeting_title text NOT NULL DEFAULT '',
+            text text NOT NULL,
+            speakers text[] NOT NULL DEFAULT '{{}}',
+            embedding vector({dimensions}) NOT NULL,
+            tsv tsvector GENERATED ALWAYS AS
+                (to_tsvector('english', meeting_title || ' ' || text)) STORED,
+            PRIMARY KEY (meeting_id, chunk_index)
+        )""",
+        "CREATE INDEX IF NOT EXISTS chunks_embedding ON chunks "
+        "USING hnsw (embedding vector_cosine_ops)",
+        "CREATE INDEX IF NOT EXISTS chunks_tsv ON chunks USING gin (tsv)",
+    ]
 
-    def __init__(
-        self,
-        uri: str,
-        db_name: str,
-        *,
-        meetings_collection: str,
-        chunks_collection: str,
-        vector_index_name: str,
-        text_index_name: str,
-    ) -> None:
-        self._client: AsyncMongoClient[dict[str, Any]] = AsyncMongoClient(uri, tz_aware=True)
-        db = self._client[db_name]
-        self._meetings = db[meetings_collection]
-        self._chunks = db[chunks_collection]
-        self._vector_index = vector_index_name
-        self._text_index = text_index_name
-        self._indexes_ready = False
-        self._index_lock = asyncio.Lock()
 
-    async def _ensure_indexes(self) -> None:
-        if self._indexes_ready:
-            return
-        async with self._index_lock:
-            if self._indexes_ready:
-                return
-            await self._meetings.create_index("meeting_id", unique=True)
-            await self._meetings.create_index([("held_at", DESCENDING)])
-            await self._chunks.create_index([("meeting_id", ASCENDING), ("chunk_index", ASCENDING)])
-            self._indexes_ready = True
+# Hybrid search in one round trip: a vector ranking (HNSW, cosine) and a full-text ranking
+# (any query word may match), fused by reciprocal rank in SQL.
+_HYBRID_SQL = """
+WITH q AS (
+    SELECT %(vector)s::vector AS v,
+           replace(plainto_tsquery('english', %(query)s)::text, '&', '|') AS terms
+),
+vec AS (
+    SELECT meeting_id, chunk_index,
+           row_number() OVER (ORDER BY embedding <=> q.v) AS r
+    FROM chunks, q
+    WHERE %(meeting_id)s::text IS NULL OR meeting_id = %(meeting_id)s
+    ORDER BY embedding <=> q.v
+    LIMIT %(pool)s
+),
+txt AS (
+    SELECT meeting_id, chunk_index,
+           row_number() OVER (ORDER BY ts_rank_cd(tsv, q.terms::tsquery) DESC) AS r
+    FROM chunks, q
+    WHERE q.terms <> '' AND tsv @@ q.terms::tsquery
+      AND (%(meeting_id)s::text IS NULL OR meeting_id = %(meeting_id)s)
+    ORDER BY ts_rank_cd(tsv, q.terms::tsquery) DESC
+    LIMIT %(pool)s
+)
+SELECT c.meeting_id, c.meeting_title, c.chunk_index, c.text, c.speakers,
+       COALESCE(1.0 / (%(k)s + vec.r), 0) + COALESCE(1.0 / (%(k)s + txt.r), 0) AS score
+FROM vec FULL OUTER JOIN txt USING (meeting_id, chunk_index)
+JOIN chunks c USING (meeting_id, chunk_index)
+ORDER BY score DESC
+LIMIT %(limit)s
+"""
 
-    async def create_search_indexes(self, dimensions: int) -> list[str]:
-        """Create the vector and full-text search indexes (one-time; Atlas builds them async)."""
-        models = [
-            SearchIndexModel(
-                name=self._vector_index,
-                type="vectorSearch",
-                definition={
-                    "fields": [
-                        {
-                            "type": "vector",
-                            "path": "embedding",
-                            "numDimensions": dimensions,
-                            "similarity": "cosine",
-                        },
-                        {"type": "filter", "path": "meeting_id"},
-                    ]
-                },
-            ),
-            SearchIndexModel(
-                name=self._text_index,
-                type="search",
-                definition={
-                    "mappings": {
-                        "dynamic": False,
-                        "fields": {
-                            "text": {"type": "string", "analyzer": "lucene.english"},
-                            "meeting_title": {"type": "string"},
-                            "meeting_id": {"type": "token"},
-                        },
-                    }
-                },
-            ),
-        ]
-        return await self._chunks.create_search_indexes(models)
+_VECTOR_SQL = """
+SELECT meeting_id, meeting_title, chunk_index, text, speakers,
+       1 - (embedding <=> %(vector)s::vector) AS score
+FROM chunks
+WHERE %(meeting_id)s::text IS NULL OR meeting_id = %(meeting_id)s
+ORDER BY embedding <=> %(vector)s::vector
+LIMIT %(limit)s
+"""
+
+
+def _vector_literal(vector: list[float]) -> str:
+    return "[" + ",".join(repr(float(x)) for x in vector) + "]"
+
+
+class PostgresStore:
+    """Postgres + pgvector (e.g. Neon's free tier). The schema is created on first use.
+
+    Returned chunks carry no embedding: callers only need the text and metadata."""
+
+    def __init__(self, url: str, *, dimensions: int) -> None:
+        async def setup(conn: AsyncConnection[Any]) -> None:
+            for statement in _schema(dimensions):
+                await conn.execute(statement)
+
+        self._pool = LazyPool(url, setup=setup)
 
     async def save_meeting(self, meeting: MeetingRecord, chunks: list[Chunk]) -> None:
-        await self._ensure_indexes()
-        await self._meetings.replace_one(
-            {"meeting_id": meeting.meeting_id}, meeting.model_dump(mode="python"), upsert=True
-        )
-        await self._chunks.delete_many({"meeting_id": meeting.meeting_id})
-        if chunks:
-            await self._chunks.insert_many([c.model_dump() for c in chunks])
+        async with self._pool.connection() as conn, conn.transaction():
+            await conn.execute(
+                """INSERT INTO meetings (meeting_id, held_at, record) VALUES (%s, %s, %s)
+                   ON CONFLICT (meeting_id) DO UPDATE
+                   SET held_at = EXCLUDED.held_at, record = EXCLUDED.record""",
+                (meeting.meeting_id, meeting.held_at, Jsonb(meeting.model_dump(mode="json"))),
+            )
+            await conn.execute("DELETE FROM chunks WHERE meeting_id = %s", (meeting.meeting_id,))
+            if chunks:
+                async with conn.cursor() as cur:
+                    await cur.executemany(
+                        """INSERT INTO chunks
+                           (meeting_id, chunk_index, meeting_title, text, speakers, embedding)
+                           VALUES (%s, %s, %s, %s, %s, %s::vector)""",
+                        [
+                            (
+                                c.meeting_id,
+                                c.chunk_index,
+                                c.meeting_title,
+                                c.text,
+                                c.speakers,
+                                _vector_literal(c.embedding),
+                            )
+                            for c in chunks
+                        ],
+                    )
 
     async def get_meeting(self, meeting_id: str) -> MeetingRecord | None:
-        doc = await self._meetings.find_one({"meeting_id": meeting_id}, {"_id": 0})
-        return MeetingRecord.model_validate(doc) if doc else None
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(
+                "SELECT record FROM meetings WHERE meeting_id = %s", (meeting_id,)
+            )
+            row = await cur.fetchone()
+        return MeetingRecord.model_validate(row["record"]) if row else None
 
     async def list_meetings(self, limit: int | None) -> list[MeetingRecord]:
-        cursor = self._meetings.find({}, {"_id": 0}).sort("held_at", DESCENDING)
-        if limit is not None:
-            cursor = cursor.limit(limit)
-        return [MeetingRecord.model_validate(doc) async for doc in cursor]
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(
+                "SELECT record FROM meetings ORDER BY held_at DESC LIMIT %s", (limit,)
+            )
+            rows = await cur.fetchall()
+        return [MeetingRecord.model_validate(r["record"]) for r in rows]
 
     async def search(
         self,
@@ -182,73 +233,25 @@ class MongoStore:
         meeting_id: str | None = None,
         mode: SearchMode = "hybrid",
     ) -> list[tuple[Chunk, float]]:
-        # Each sub-pipeline over-fetches so fusion has enough overlap to work with.
-        per_pipeline = limit * 4
-        vector_stage: dict[str, Any] = {
-            "index": self._vector_index,
-            "path": "embedding",
-            "queryVector": vector,
-            "numCandidates": max(per_pipeline * 20, 100),
-            "limit": per_pipeline if mode == "hybrid" else limit,
+        params = {
+            "vector": _vector_literal(vector),
+            "query": query,
+            "meeting_id": meeting_id,
+            "limit": limit,
+            "pool": limit * 4,  # each ranking over-fetches so fusion has overlap to work with
+            "k": RRF_K,
         }
-        if meeting_id:
-            vector_stage["filter"] = {"meeting_id": meeting_id}
-
-        if mode == "vector":
-            pipeline: list[dict[str, Any]] = [
-                {"$vectorSearch": vector_stage},
-                {"$project": {"_id": 0, "embedding": 0, "score": {"$meta": "vectorSearchScore"}}},
-            ]
-        else:
-            text_query: dict[str, Any] = {
-                "must": [{"text": {"query": query, "path": "text", "fuzzy": {"maxEdits": 1}}}]
-            }
-            if meeting_id:
-                text_query["filter"] = [{"equals": {"path": "meeting_id", "value": meeting_id}}]
-            pipeline = [
-                {
-                    "$rankFusion": {
-                        "input": {
-                            "pipelines": {
-                                "vector": [{"$vectorSearch": vector_stage}],
-                                "text": [
-                                    {
-                                        "$search": {
-                                            "index": self._text_index,
-                                            "compound": text_query,
-                                        }
-                                    },
-                                    {"$limit": per_pipeline},
-                                ],
-                            }
-                        }
-                    }
-                },
-                {"$limit": limit},
-                {"$project": {"_id": 0, "embedding": 0, "score": {"$meta": "score"}}},
-            ]
-
-        try:
-            cursor = await self._chunks.aggregate(pipeline)
-            results = []
-            async for doc in cursor:
-                score = doc.pop("score")
-                results.append((Chunk.model_validate(doc), float(score)))
-        except OperationFailure as exc:
-            raise RuntimeError(
-                f"Search failed ({exc.details.get('errmsg', exc) if exc.details else exc}). "
-                "Run scripts/create_search_indexes.py and wait until both indexes are READY, "
-                "or set SEARCH_MODE=vector."
-            ) from exc
-        return results
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(_HYBRID_SQL if mode == "hybrid" else _VECTOR_SQL, params)
+            rows = await cur.fetchall()
+        return [(Chunk.model_validate(row), float(row.pop("score"))) for row in rows]
 
     async def close(self) -> None:
-        await self._client.close()
+        await self._pool.close()
 
 
 _WORD = re.compile(r"[a-z0-9]+")
-# Lucene's English stopword list, as used by the Atlas Search `lucene.english` analyzer, so the
-# in-memory keyword ranking matches what Atlas would do.
+# Lucene's English stopword list.
 _STOPWORDS = frozenset(
     [
         "a",
