@@ -1,0 +1,17 @@
+.env
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info
+*.db
+*.sqlite3
+.DS_Store
+node_modules/
+# OAuth installations contain bot tokens
+installations/
