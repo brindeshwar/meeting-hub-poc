@@ -1,0 +1,45 @@
+# Workspace root: one lockfile and one .venv for every service.
+# Each service is still its own package and runs on its own:  uv run --package <name> <script>
+[project]
+name = "meeting-hub-poc"
+version = "0.4.0.dev0"
+description = "Meeting Hub POC: MCP hub, Slack agent and Jira task service"
+requires-python = ">=3.12"
+dependencies = ["meeting-common", "meeting-hub", "slack-bot", "jira-task-service"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*", "services/*"]
+
+[tool.uv.sources]
+meeting-common = { workspace = true }
+meeting-hub = { workspace = true }
+slack-bot = { workspace = true }
+jira-task-service = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "asgi-lifespan>=2.1.0",
+    "pre-commit>=4",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.12",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["packages/common/src", "services/hub/src", "services/slack/src", "services/jira/src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501"]  # line length is handled by `ruff format`; long prompt strings are fine
+
+[tool.ruff.lint.per-file-ignores]
+"services/jira/**" = ["B008"]  # FastAPI's Depends()/Header() defaults are idiomatic
+
+[tool.ruff.lint.isort]
+known-first-party = ["meeting_common", "meeting_hub", "slack_bot", "jira_service"]
+known-third-party = ["mcp"]

@@ -1,12 +1,16 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from meeting_common.settings import find_env_file
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=find_env_file(), extra="ignore", populate_by_name=True
+    )
 
     # "socket": single workspace over Socket Mode (no public URL needed; best for development).
     # "http":   multi-workspace over HTTP with the "Add to Slack" OAuth flow.
@@ -27,8 +31,9 @@ class Settings(BaseSettings):
     # minimal | low | medium | high. "low" helps the agent pick tools reliably at Flash-Lite cost.
     gemini_thinking_level: Literal["minimal", "low", "medium", "high"] = "low"
 
-    host: str = "127.0.0.1"
-    port: int = 3000
+    # HTTP mode only. Prefixed because the repo shares one .env across services.
+    host: str = Field("127.0.0.1", validation_alias="SLACK_HOST")
+    port: int = Field(3000, validation_alias="SLACK_PORT")
 
     @model_validator(mode="after")
     def _mode_requirements(self) -> "Settings":

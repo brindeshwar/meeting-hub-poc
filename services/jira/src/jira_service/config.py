@@ -1,12 +1,16 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from meeting_common.settings import find_env_file
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=find_env_file(), extra="ignore", populate_by_name=True
+    )
 
     jira_url: str = Field(description="e.g. https://your-team.atlassian.net")
     jira_email: str
@@ -21,10 +25,14 @@ class Settings(BaseSettings):
     gemini_thinking_level: Literal["minimal", "low", "medium", "high"] = "low"
 
     # When set, callers must send it in the X-API-Key header (the MCP hub does).
-    service_api_key: SecretStr | None = None
+    # The hub sends the same value; the shared .env names it JIRA_SERVICE_API_KEY.
+    service_api_key: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("JIRA_SERVICE_API_KEY", "SERVICE_API_KEY")
+    )
 
-    host: str = "127.0.0.1"
-    port: int = 8000
+    # Prefixed because the repo shares one .env across services.
+    host: str = Field("127.0.0.1", validation_alias="JIRA_SERVICE_HOST")
+    port: int = Field(8000, validation_alias="JIRA_SERVICE_PORT")
 
 
 @lru_cache

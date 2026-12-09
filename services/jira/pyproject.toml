@@ -5,6 +5,7 @@ description = "Turns meeting action items (or raw transcripts) into Jira tasks, 
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "meeting-common",
     "fastapi>=0.115,<1",
     "uvicorn[standard]>=0.35,<1",
     "httpx>=0.28,<1",
@@ -16,13 +17,8 @@ dependencies = [
 [project.scripts]
 jira-task-service = "jira_service.api:main"
 
-[dependency-groups]
-dev = [
-    "httpx2>=2.13.1",
-    "pre-commit>=4",
-    "pytest>=8.3",
-    "ruff>=0.12",
-]
+[tool.uv.sources]
+meeting-common = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
@@ -33,14 +29,3 @@ packages = ["src/jira_service"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-
-[tool.ruff]
-line-length = 100
-target-version = "py312"
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM"]
-ignore = ["E501", "B008"]  # B008: FastAPI's Depends()/Header() defaults are idiomatic
-
-[tool.ruff.lint.isort]
-known-first-party = ["jira_service"]

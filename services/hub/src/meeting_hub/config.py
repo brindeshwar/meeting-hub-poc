@@ -4,11 +4,15 @@ from typing import Annotated, Literal
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from meeting_common.settings import find_env_file
+
 
 class Settings(BaseSettings):
     """All configuration comes from environment variables (or a local .env file)."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=find_env_file(), extra="ignore", populate_by_name=True
+    )
 
     google_api_key: SecretStr
     gemini_model: str = "gemini-3.5-flash-lite"
