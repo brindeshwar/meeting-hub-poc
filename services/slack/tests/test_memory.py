@@ -44,3 +44,11 @@ async def test_postgres_memory_keeps_a_thread_across_restarts():
     await second.conn.close()
 
     assert out["messages"][-1].content == "seen 3"  # hi, seen 1, again
+
+
+@pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL not set")
+def test_postgres_memory_must_be_built_inside_the_event_loop():
+    # Regression: main() used to build the app before starting the loop, which crashed at start-up.
+    # run_socket_mode / the uvicorn factory build it inside the loop instead.
+    with pytest.raises(RuntimeError, match="no running event loop"):
+        build_checkpointer(_settings(database_url=TEST_DATABASE_URL))
