@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
+[Semantic Versioning](https://semver.org/).
+
+Before v0.4.0 the services lived in three repos and had their own changelogs, kept as history in
+`services/hub/CHANGELOG.md`, `services/slack/CHANGELOG.md` and `services/jira/CHANGELOG.md`
+(tags `hub-v*`, `slack-v*`, `jira-v*`).
+
+## [Unreleased]
+
+### Added
+- **One repo for the whole system.** `poc_mcp`, `poc_slack` and `poc_jira` are merged into
+  `services/hub`, `services/slack` and `services/jira`, with their full history. The old repos are
+  archived.
+- **uv workspace:** one `uv.lock`, one `.venv`, one ruff config, one CI workflow and one
+  `compose.yaml`. Each service is still its own package and runs on its own.
+- `packages/common` (`meeting_common`) for code the services share.
+- **One `.env` at the repo root** for every service, with `.env.example` documenting each variable.
+  Blank values now mean "use the default" in every service.
+- `scripts/check.py` runs format, lint and every project's tests.
+- Hub: **Slackbot MCP client support:** human-readable tool titles; `get_latest_meeting` and
+  `create_jira_tasks` return native Block Kit in `_meta.slack.blocks`, with a *Preview Jira tasks →
+  Create these tickets* confirmation flow through `tool:` buttons.
+- Hub: **endpoint authentication:** `MCP_AUTH_TOKEN` (bearer token) and/or `SLACK_SIGNING_SECRET`
+  (Slack-signed requests, as sent by Slackbot with Slack identity auth). Unauthenticated requests get
+  `401`. `MCP_ALLOWED_HOSTS` serves the hub through a public hostname (e.g. ngrok).
+- Slack: **agent sessions** (`agents.sessions.setStatus`, native *Working…* indicator, legacy fallback),
+  a **stop button** (`agent_session_stopped`), **task cards** for each tool call, **feedback buttons**,
+  **direct messages** (`message.im`), and **streaming limits** (roll over before 12,000 characters, fall
+  back to `chat.postMessage` after the 10-minute stream timeout).
+
+### Changed
+- **BREAKING (config):** variables are read from the root `.env`. Names that clashed between services
+  are prefixed: `HOST`/`PORT` become `SLACK_HOST`/`SLACK_PORT` (Slack bot) and
+  `JIRA_SERVICE_HOST`/`JIRA_SERVICE_PORT` (Jira service). The Jira service reads the shared key as
+  `JIRA_SERVICE_API_KEY` (the old `SERVICE_API_KEY` still works).
+- **BREAKING (when auth is enabled):** MCP clients must send `Authorization: Bearer <MCP_AUTH_TOKEN>`.
+  Integration contract → 0.3.
+- **BREAKING (Slack app config):** the manifest declares the app as an agent (`agent_view`), adds
+  `im:history`, the `message.im` and `agent_session_stopped` events and interactivity. Apply it and
+  reinstall.
+- Package names: `meeting-hub`, `slack-bot`, `jira-task-service`. Docker images are built from the
+  repo root (`docker build -f services/<name>/Dockerfile .`).
+- The hub server runs `build_app()` under uvicorn, so the auth layer can wrap it.
+- Slack: thread history capped at 15 messages; slack-sdk ≥ 3.46.
+
+### Removed
+- Slack OAuth installation files and an old `.env` are gone from the history (they were in early
+  Slack bot commits; treat those credentials as compromised, see `SECURITY.md`).
+- The unused `httpx2` dev dependency.

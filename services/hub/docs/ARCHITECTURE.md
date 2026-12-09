@@ -4,7 +4,7 @@
 
 The hub is the only component that owns meeting data. Every client (the Slack bot, the Streamlit UI,
 or any MCP host) reaches meetings through its MCP tools. Jira writes are delegated to the Jira Task
-Service. See `INTEGRATION.md` for the exact contracts.
+Service. See the root [`docs/INTEGRATION.md`](../../../docs/INTEGRATION.md) for the exact contracts.
 
 ## Layers
 

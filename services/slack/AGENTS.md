@@ -1,40 +1,26 @@
-# AGENTS.md: ListenLoom Slack Bot
+# AGENTS.md: Slack Bot (`services/slack`)
 
-Instructions for **any** coding agent (Claude Code, Codex, Cursor, Copilot, Gemini CLI, Aider, …) and
-for humans. This file is the source of truth for working in this repo. `CLAUDE.md` only adds to it.
+Rules for working on this service. The repo-wide rules, commands and workflow are in the
+[root `AGENTS.md`](../../AGENTS.md); read it first. `CLAUDE.md` only adds to these files.
 
-## 1. What this repo is
+## 1. What this service is
 
-The Slack front end of a three-repo system. It has **no data of its own**: every answer comes from the
-meeting hub's MCP tools.
+The Slack front end. It has **no data of its own**: every answer comes from the hub's MCP tools. It
+never calls the Jira service directly.
 
-```
-Slack ──► poc_slack (THIS REPO) ──MCP──► poc_mcp (meeting hub) ──► MongoDB Atlas
-                                                 └──HTTP──► poc_jira (Jira Task Service) ──► Jira Cloud
-```
+Read next: `docs/ARCHITECTURE.md` (how this service works), the root
+[`docs/INTEGRATION.md`](../../docs/INTEGRATION.md) (the contract with the other services) and
+[`docs/STATUS.md`](../../docs/STATUS.md) (current state and handoffs).
 
-| Repo | Local path | Role |
-|---|---|---|
-| `poc_slack` | `../poc_slack` | Slack bot (this repo); MCP client |
-| `poc_mcp` | `../poc_mcp` | MCP hub. **Owns the integration contract:** `../poc_mcp/docs/INTEGRATION.md` |
-| `poc_jira` | `../poc_jira/jira_task_creator` | Jira Task Service (the bot never calls it directly) |
-
-Read next: `docs/ARCHITECTURE.md` (how the bot works), `docs/STATUS.md` (state, backlog,
-**handoff log**), and the hub's `docs/INTEGRATION.md` (tool names, arguments and result shapes this
-bot relies on).
-
-## 2. Commands
+## 2. Commands (from the repo root)
 
 | Task | Command |
 |---|---|
-| Install | `uv sync` |
 | Run | `uv run slack-bot` (needs the hub running and `.env` filled in) |
-| Tests | `uv run pytest` |
-| Lint / format | `uv run ruff check .` / `uv run ruff format .` |
-| Pre-commit | `uv run pre-commit run --all-files` |
-| Docker | `docker build -t listenloom-slack .` (full stack: `poc_mcp/deploy/docker-compose.yml --profile slack`) |
+| Tests | `uv run pytest services/slack` |
+| Docker | `docker build -f services/slack/Dockerfile .` (whole system: `docker compose --profile slack up`) |
 
-**Definition of done:** `uv run ruff format . && uv run ruff check . && uv run pytest` passes.
+**Definition of done:** `uv run python scripts/check.py` passes.
 
 ## 3. Repo map
 
@@ -94,20 +80,10 @@ manifest.yml     Slack app definition (scopes, slash commands, events). Keep it 
   `gitleaks` runs in pre-commit and CI. Read config only via `config.Settings`.
 - **Style:** Python 3.12+, type hints, ruff (line length 100), `logging` not `print`.
 
-## 5. Workflow
+## 5. Workflow and handoff
 
-**`main` is protected:** every change goes through a PR with green, up-to-date CI (lint, tests 3.12/3.13,
-secret scan, Docker build) and is rebase-merged. Never push to `main` directly or force-push.
-
-Branches `feat/…`, `fix/…`, `docs/…`, `chore/…`, `refactor/…`, `ci/…`. Conventional Commits. PRs use the
-template and need green CI. User-visible changes go under `[Unreleased]` in `CHANGELOG.md`.
-
-## 6. Handoff protocol (multi-agent)
-
-1. **Start:** read `docs/STATUS.md` (known issues, backlog, latest handoff).
-2. **Decisions:** add questionable or important choices to the Decision log.
-3. **End:** add a dated Handoff entry at the top: what changed, how it was verified (fakes vs. real
-   Slack), what's unfinished, what to do next. Update Health and Backlog.
+Branches, commits, PRs and the handoff protocol are repo-wide: see the root `AGENTS.md` §4–5. Use
+this service as the commit scope (`feat(slack): …`) and write handoffs in the root `docs/STATUS.md`.
 
 ## 7. Gotchas
 
@@ -119,5 +95,6 @@ template and need green CI. User-visible changes go under `[Unreleased]` in `CHA
   kept.
 - `HubClient.connect()` turns connection failures into `HubError`, but exceptions raised by *your*
   code inside the `async with` block propagate unchanged. Don't break that (there's a test for it).
-- This repo's **git history contains old Slack tokens** (v1 committed `installations/` and a `.env`).
-  They must be rotated; see `SECURITY.md`.
+- v1 of this bot committed Slack `installations/` and a `.env`. They were removed from this repo's
+  history, but the old credentials are compromised; see the root `SECURITY.md`. `installations/` is
+  gitignored: keep it that way.

@@ -4,7 +4,7 @@
 
 A thin Slack adapter over the meeting hub. All meeting data, AI extraction and Jira writes live in
 other services. This bot turns Slack events into hub tool calls and the results into Block Kit
-messages. Contract: [`poc_mcp/docs/INTEGRATION.md`](https://github.com/brindeshwar/poc_mcp/blob/main/docs/INTEGRATION.md).
+messages. Contract: [`docs/INTEGRATION.md`](../../../docs/INTEGRATION.md).
 
 ## Components
 
