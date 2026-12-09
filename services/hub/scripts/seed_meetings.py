@@ -6,8 +6,10 @@ Usage:  uv run python scripts/seed_meetings.py [--url http://127.0.0.1:8001/mcp]
 import argparse
 import asyncio
 import os
+import sys
 from datetime import UTC, datetime, timedelta
 
+from meeting_common.settings import load_env_file
 from meeting_hub.client import HubToolError, call_tool
 
 MARKETING_SYNC = """\
@@ -52,6 +54,8 @@ async def main(url: str, token: str | None) -> None:
 
 
 if __name__ == "__main__":
+    load_env_file()  # MCP_AUTH_TOKEN from the root .env
+    sys.stdout.reconfigure(errors="replace")  # model output may not fit a Windows console
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8001/mcp")
     parser.add_argument(

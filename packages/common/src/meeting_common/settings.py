@@ -15,3 +15,16 @@ def find_env_file(start: Path | None = None, name: str = ".env") -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+def load_env_file(start: Path | None = None) -> Path | None:
+    """Load the root ``.env`` into ``os.environ`` for scripts that read plain env vars.
+
+    Values already set in the environment win. Returns the file that was loaded, if any.
+    """
+    from dotenv import load_dotenv
+
+    env_file = find_env_file(start)
+    if env_file is not None:
+        load_dotenv(env_file, override=False)
+    return env_file

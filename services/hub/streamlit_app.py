@@ -11,8 +11,10 @@ from typing import Any
 
 import streamlit as st
 
+from meeting_common.settings import load_env_file
 from meeting_hub.client import HubToolError, call_tool
 
+load_env_file()  # the root .env, like every service
 SERVER_URL = os.getenv("MCP_SERVER_URL", "http://127.0.0.1:8001/mcp")
 AUTH_TOKEN = os.getenv("MCP_AUTH_TOKEN") or None
 
