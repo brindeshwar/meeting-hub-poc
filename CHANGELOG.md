@@ -26,8 +26,12 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - **LangGraph** in all three services: the hub's ingest graph (extract and embed in parallel, then save),
   the Slack agent (`create_agent` with model-call limit, context editing and provider fallback), and the
   Jira extraction graph (validate, then one retry with the problems fed back).
-- **Slack agent memory per thread** (LangGraph checkpointer): MongoDB with a 30-day TTL when `MONGO_URI`
-  is set, in-process otherwise.
+- **Postgres + pgvector** (free Neon project, or any Postgres) via one `DATABASE_URL`: the hub keeps
+  meetings and chunks there with an HNSW vector index and a full-text index, fused by reciprocal rank
+  in a single SQL query; the schema is created on first use. Without `DATABASE_URL` everything stays
+  in memory.
+- **Slack agent memory per thread** (LangGraph `AsyncPostgresSaver`) in the same database, so
+  follow-ups survive restarts.
 - **Tracing** to LangSmith and/or Langfuse, each on when its keys are set.
 - A full free-tier `SETUP.md`.
 - Hub: **Slackbot MCP client support:** human-readable tool titles; `get_latest_meeting` and
@@ -53,9 +57,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
   reinstall.
 - **BREAKING (LLM config):** `GOOGLE_API_KEY` and `GEMINI_*` are gone. Set `GROQ_API_KEY` and/or
   `NVIDIA_API_KEY`, and `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN` for the hub's embeddings.
-- **BREAKING (data):** embeddings are 1024-dim `bge-m3`. Recreate the vector index
-  (`create_search_indexes.py`) and run `reembed_meetings.py` for existing meetings. The default
-  database is now `meeting_hub`.
+- **BREAKING (data):** embeddings are 1024-dim `bge-m3`, and storage moved from MongoDB Atlas to
+  Postgres (`DATABASE_URL`). Meetings in Atlas are not migrated: re-ingest them (or seed again).
 - **BREAKING (Slack app):** renamed *Meeting Hub*; `channels:history` and `groups:history` removed
   (follow-ups use the agent's memory instead of Slack history). Reinstall from the manifest.
 - Package names: `meeting-hub`, `slack-bot`, `jira-task-service`. Docker images are built from the
@@ -64,6 +67,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - Slack: slack-sdk ≥ 3.46.
 
 ### Removed
+- **MongoDB Atlas** (`MONGO_URI`, `MONGO_DB`, the collection/index settings, `create_search_indexes.py`,
+  `pymongo`, `langgraph-checkpoint-mongodb`) and the stale per-service `.env.example` files.
 - Slack OAuth installation files and an old `.env` are gone from the history (they were in early
   Slack bot commits; treat those credentials as compromised, see `SECURITY.md`).
 - The unused `httpx2` dev dependency.

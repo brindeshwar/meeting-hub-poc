@@ -12,10 +12,10 @@ structured results are unchanged from 0.2. Breaking changes bump this and must b
 
 | Component | Folder | Default address | Talks to |
 |---|---|---|---|
-| Meeting hub (MCP, Streamable HTTP) | `services/hub` | `http://127.0.0.1:8001/mcp` | MongoDB, Groq/NIM, Cloudflare, Jira service |
+| Meeting hub (MCP, Streamable HTTP) | `services/hub` | `http://127.0.0.1:8001/mcp` | Postgres (pgvector), Groq/NIM, Cloudflare, Jira service |
 | Streamlit UI | `services/hub` | `http://127.0.0.1:8501` | hub (MCP) |
 | Jira Task Service (HTTP/JSON) | `services/jira` | `http://127.0.0.1:8000` | Jira Cloud, Groq/NIM |
-| Slack bot | `services/slack` | Socket Mode (no port) or `:3000` in HTTP mode | Slack, hub (MCP), Groq/NIM, MongoDB (agent memory, optional) |
+| Slack bot | `services/slack` | Socket Mode (no port) or `:3000` in HTTP mode | Slack, hub (MCP), Groq/NIM, Postgres (agent memory) |
 
 **Start order for local development:** Jira service → hub → Slack bot / Streamlit.
 

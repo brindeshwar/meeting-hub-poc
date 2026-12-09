@@ -10,7 +10,7 @@ Workers AI `bge-m3` embeddings.
 
 ```
            ┌──────────────── Meeting hub (this repo, MCP over HTTP) ────────────────┐
-Slack bot ─┤  ingest_meeting      list_meetings     get_meeting    get_latest_meeting │── MongoDB Atlas
+Slack bot ─┤  ingest_meeting      list_meetings     get_meeting    get_latest_meeting │── Postgres
 Streamlit ─┤  search_meetings     ask_meetings      create_jira_tasks ────────────────┼─► Jira Task Service ─► Jira
 Any MCP   ─┘                                                                          │   (services/jira)
 client     └──────────────────────────────────────────────────────────────────────────┘
@@ -64,15 +64,11 @@ uv run python services/hub/scripts/seed_meetings.py    # two sample meetings, th
 uv run streamlit run services/hub/streamlit_app.py     # web UI
 ```
 
-**No Atlas account?** Set `STORE_BACKEND=memory` to keep everything in-process. Data is lost on
-restart, but the whole stack works.
-
-**Atlas setup (once):** create the vector and full-text indexes with
-`uv run python services/hub/scripts/create_search_indexes.py`, then wait until Atlas shows both as READY.
-Upgrading from v0.3 (Gemini embeddings, 768 dims)? Drop the old vector index, recreate both, then run
-`uv run python services/hub/scripts/reembed_meetings.py`,
-which rebuilds embeddings from stored transcripts. The vector index covers `embedding` (1024-dim, cosine) and `meeting_id`
-as a filter.
+**Storage:** set `DATABASE_URL` to a Postgres with pgvector (a free Neon project; see `SETUP.md`).
+The hub enables pgvector and creates its tables and indexes on first use. Leave it blank to keep
+everything in memory. After
+changing the embedding model, run `uv run python services/hub/scripts/reembed_meetings.py`, which
+rebuilds embeddings from stored transcripts.
 
 **Inspect with the MCP Inspector:** `npx @modelcontextprotocol/inspector`, then connect to
 `http://127.0.0.1:8001/mcp` (Streamable HTTP).
@@ -86,7 +82,7 @@ uv run pytest services/hub   # fake LLM + in-memory store; includes end-to-end M
 ## Design notes
 
 - **Layers:** `server.py` (MCP tools only) → `service.py` (business logic, no MCP code) →
-  `store.py` (`MongoStore` / `InMemoryStore`) and `llm.py` (`LangChainLLM`). Each layer has a small
+  `store.py` (`PostgresStore` / `InMemoryStore`) and `llm.py` (`LangChainLLM`). Each layer has a small
   protocol, so tests swap in fakes.
 - **One database connection** for the process, made lazily. v1 opened a new event loop and connection
   per query.
@@ -101,14 +97,14 @@ uv run pytest services/hub   # fake LLM + in-memory store; includes end-to-end M
 src/meeting_hub/
   server.py      MCPServer (mcp 2.x) and tool definitions; `main()` entry point
   service.py     ingest / search / ask / Jira hand-off
-  store.py       MongoDB Atlas + in-memory stores
+  store.py       Postgres (pgvector) + in-memory stores
   llm.py         embeddings (Cloudflare), structured extraction and answers (Groq/NIM)
   chunking.py    transcript parsing and chunking
   jira_client.py HTTP client for the Jira Task Service
   client.py      small MCP client used by Streamlit and the seed script
   models.py, config.py
 streamlit_app.py
-scripts/         seed_meetings.py, create_search_indexes.py, reembed_meetings.py
+scripts/         seed_meetings.py, reembed_meetings.py
 ```
 
 ## Docker

@@ -18,7 +18,7 @@ Service. See the root [`docs/INTEGRATION.md`](../../../docs/INTEGRATION.md) for 
             └──────────┬────────────────────────┬─────────────────────────┬────────────┘
                        ▼                        ▼                         ▼
               store.py (MeetingStore)     llm.py (LLM)           jira_client.py
-              ├─ MongoStore (Atlas)       └─ LangChainLLM        └─ JiraServiceClient (httpx)
+              ├─ PostgresStore (pgvector) └─ LangChainLLM        └─ JiraServiceClient (httpx)
               └─ InMemoryStore
 ```
 
@@ -26,7 +26,7 @@ Service. See the root [`docs/INTEGRATION.md`](../../../docs/INTEGRATION.md) for 
   testable with plain `pytest` and reusable from other front ends.
 - `MeetingStore` and `LLM` are `typing.Protocol`s. Tests use `InMemoryStore` and `FakeLLM`.
 - `build_service(settings)` is the single composition root. The service object lives for the whole
-  process (one Mongo client, one set of LangChain models, one httpx client).
+  process (one Postgres connection pool, one set of LangChain models, one httpx client).
 
 ## Data model
 
@@ -55,10 +55,11 @@ Service. See the root [`docs/INTEGRATION.md`](../../../docs/INTEGRATION.md) for 
 | `embedding` | float[1024] | Cloudflare `@cf/baai/bge-m3` of `"<meeting title>
 <chunk>"` |
 
-Two Atlas indexes, both created by `scripts/create_search_indexes.py`:
-- **Vector Search** `meeting_chunks_vector_index`: `embedding` (1024, cosine) plus `meeting_id` (filter).
-- **Atlas Search** `meeting_chunks_text_index`: `text` (`lucene.english`), `meeting_title`, and
-  `meeting_id` (token, for filtering).
+`PostgresStore` creates its schema on first use (`CREATE ... IF NOT EXISTS`):
+- `meetings`: `meeting_id` (PK), `held_at timestamptz` (indexed), `record jsonb`.
+- `chunks`: `(meeting_id, chunk_index)` PK, `meeting_title`, `text`, `speakers text[]`,
+  `embedding vector(1024)` with an **HNSW** cosine index, and a generated `tsv tsvector`
+  (English, title + text) with a **GIN** index. Deleting a meeting cascades to its chunks.
 
 ## Flows
 
@@ -91,17 +92,16 @@ Embeddings are good at meaning but weak on exact tokens: names, acronyms, ticket
 `SEARCH_MODE=hybrid` (the default) runs both and fuses them with reciprocal-rank fusion:
 
 ```
-$rankFusion
-  vector: $vectorSearch (limit × 4 candidates)
-  text:   $search { text: query, fuzzy maxEdits 1, filter meeting_id } + $limit (limit × 4)
-→ $limit · project score = {$meta: "score"}
+vec = top limit×4 by  embedding <=> query_vector               (HNSW, cosine)
+txt = top limit×4 by  ts_rank_cd(tsv, any query word)          (GIN, English stemming)
+score = 1/(60 + vec rank) + 1/(60 + txt rank)   FULL OUTER JOIN → top `limit`
 ```
 
-Scores in hybrid mode are fused-rank scores (about 0.016–0.033), not cosine similarities. Compare them
-only within one result list. `InMemoryStore` implements the same fusion (cosine ranking plus an
-IDF-weighted keyword ranking with Lucene's English stopwords), so tests exercise real behaviour. A
-missing text index raises a clear error telling you to run `create_search_indexes.py` or switch to
-`SEARCH_MODE=vector`.
+One SQL round trip (`store._HYBRID_SQL`). `InMemoryStore` implements the same fusion in Python
+(`store.rank()`, cosine plus an IDF-weighted keyword ranking), so service tests exercise real
+behaviour without a database; `tests/test_store.py` runs the same cases against both stores. Scores in
+hybrid mode are fused-rank scores (about 0.016–0.033), not cosine similarities; compare them only
+within one result list. `SEARCH_MODE=vector` skips the text ranking and returns cosine similarity.
 
 ## Models
 
@@ -171,5 +171,5 @@ LangChain `Embeddings`) and keep the dimensions consistent with the index.
 ## Configuration
 
 All settings live in `config.Settings`. See `.env.example` for the full list. Key ones:
-`GROQ_API_KEY`/`NVIDIA_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN`, `STORE_BACKEND` (`mongo`|`memory`), `MONGO_URI`, `MCP_HOST`/`MCP_PORT`,
+`GROQ_API_KEY`/`NVIDIA_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN`, `DATABASE_URL` (blank = in memory), `MCP_HOST`/`MCP_PORT`,
 `JIRA_SERVICE_URL` (empty disables Jira), `JIRA_SERVICE_API_KEY`.

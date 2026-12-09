@@ -14,7 +14,7 @@ uv run pre-commit install    # ruff, gitleaks, lockfile checks on every commit
 ## Make a change
 
 1. Branch from `main`: `feat/<short-name>`, `fix/…`, `docs/…`, `refactor/…`, `chore/…`, `ci/…`, `build/…`.
-2. Write the code and the tests. Tests must not touch the network (no real LLM, MongoDB, Jira or
+2. Write the code and the tests. Tests must not touch the network (no real LLM, embeddings, Jira or
    Slack); each service has fakes in its `tests/conftest.py`.
 3. Run the same checks as CI: `uv run python scripts/check.py`.
 4. Commit with [Conventional Commits](https://www.conventionalcommits.org), scoped by service:

@@ -11,7 +11,7 @@ Turn meeting transcripts into answers, summaries and Jira tasks, from Slack or a
 | [**Jira task service**](services/jira) | Creates or updates Jira tasks from action items (or a raw transcript), without duplicates. |
 
 ```
-Slack ──► Slack bot ──MCP──► Meeting hub ──► MongoDB Atlas
+Slack ──► Slack bot ──MCP──► Meeting hub ──► Postgres + pgvector (Neon)
 Slackbot / Claude Desktop / Streamlit ──MCP──┘    └──HTTP──► Jira task service ──► Jira Cloud
 ```
 
@@ -30,7 +30,7 @@ uv run slack-bot                 # Slack (Socket Mode)
 uv run streamlit run services/hub/streamlit_app.py   # web UI
 ```
 
-Without a database: set `STORE_BACKEND=memory`. Everything in Docker: `docker compose up --build`
+Without a database: leave `DATABASE_URL` blank (everything stays in memory). Everything in Docker: `docker compose up --build`
 (add `--profile slack` for the bot).
 
 ## Develop

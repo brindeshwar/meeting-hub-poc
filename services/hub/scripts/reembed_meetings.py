@@ -8,9 +8,9 @@ Usage:  uv run python scripts/reembed_meetings.py [--meeting-id ID]
 """
 
 import argparse
-import asyncio
 import logging
 
+from meeting_common.aio import run
 from meeting_hub.config import get_settings
 from meeting_hub.server import build_service
 
@@ -28,4 +28,4 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--meeting-id")
-    asyncio.run(main(parser.parse_args().meeting_id))
+    run(main(parser.parse_args().meeting_id))

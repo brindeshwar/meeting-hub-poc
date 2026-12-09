@@ -51,9 +51,7 @@ services:
       EMBED_MODEL:
       EMBEDDING_DIMENSIONS:
       SEARCH_MODE:
-      STORE_BACKEND:
-      MONGO_URI:
-      MONGO_DB:
+      DATABASE_URL:              # Postgres + pgvector (Neon); blank = in memory
       MCP_AUTH_TOKEN:
       SLACK_SIGNING_SECRET:
       MCP_ALLOWED_HOSTS:
@@ -79,7 +77,7 @@ services:
       dockerfile: services/slack/Dockerfile
     environment:
       <<: *llm-env
-      MONGO_URI:                # agent memory (optional)
+      DATABASE_URL:              # agent memory per thread; blank = in memory
       SLACK_MODE:
       SLACK_BOT_TOKEN:
       SLACK_APP_TOKEN:

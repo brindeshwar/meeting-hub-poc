@@ -11,3 +11,4 @@ dist/
 wheels/
 *.egg-info
 installations/
+.neon

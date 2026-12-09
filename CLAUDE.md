@@ -10,4 +10,4 @@
 - Before finishing: run `uv run python scripts/check.py` and report the actual result, then add a
   Handoff entry to `docs/STATUS.md`.
 - Never create real Jira tickets (always `dry_run: true` unless the user asked for real ones), and
-  never write to the user's Atlas database for testing (use `STORE_BACKEND=memory`).
+  never point tests at the user's Neon database (`DATABASE_URL`). Postgres tests use `TEST_DATABASE_URL`, a throwaway local database they drop tables in.
