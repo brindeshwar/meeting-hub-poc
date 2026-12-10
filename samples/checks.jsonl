@@ -3,6 +3,7 @@
 {"kind": "ask", "question": "Why are customers complaining about password resets?", "facts": [["late", "delay", "20", "30 minutes"]], "meeting": "Customer support review"}
 {"kind": "ask", "question": "Who is rotating the production keys and by when?", "facts": [["sara"], ["2026-12-08", "december 8", "8 december", "dec 8"]], "meeting": "Security incident retro"}
 {"kind": "ask", "question": "What are the Q1 priorities?", "facts": [["sso", "single sign"], ["billing"]], "meeting": "Q1 roadmap planning"}
+{"kind": "ask", "question": "What are our Q1 priorities, and who is doing what for them?", "facts": [["sso", "single sign"], ["kenji"], ["2026-12-10"]], "meeting": "Q1 roadmap planning"}
 {"kind": "ask", "question": "What did we decide about the nightly ETL?", "facts": [["incremental"], ["dbt"]], "meeting": "Data pipeline sync"}
 {"kind": "ask", "question": "How many onboarding steps will there be?", "facts": [["three", "3"]], "meeting": "Design review: onboarding"}
 {"kind": "ask", "question": "What was decided about the company picnic?", "facts": [["could not find", "couldn't find", "not find", "no information", "not mentioned", "no mention", "don't have", "do not have"]], "meeting": null}

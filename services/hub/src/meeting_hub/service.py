@@ -213,6 +213,20 @@ class MeetingService:
                 lines.append(f"- {item.summary} (owner: {owner}; due: {due})")
         return "\n".join(lines)
 
+    async def delete_meeting(self, meeting_id: str, confirm_title: str) -> MeetingRecord:
+        """Delete a meeting and its search chunks. ``confirm_title`` must match the meeting's title,
+        so a caller (or an agent) can't delete the wrong meeting by passing a stale id. Jira tickets
+        created from it are left alone."""
+        meeting = await self.get_meeting(meeting_id)
+        if " ".join(confirm_title.lower().split()) != " ".join(meeting.title.lower().split()):
+            raise ValueError(
+                f"confirm_title '{confirm_title}' does not match the meeting's title "
+                f"'{meeting.title}'; nothing was deleted."
+            )
+        await self._store.delete_meeting(meeting_id)
+        logger.info("Deleted meeting %s ('%s')", meeting_id, meeting.title)
+        return meeting
+
     async def find_meeting(self, title: str) -> MeetingRecord:
         """The one meeting whose title matches ``title`` (exactly, else as a case-insensitive part).
 

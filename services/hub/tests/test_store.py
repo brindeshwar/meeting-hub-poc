@@ -100,3 +100,14 @@ async def test_resaving_replaces_chunks_and_filters_by_meeting(store):
 
     hits = await store.search("words", [1.0, 0.0, 0.0], limit=5, meeting_id="a")
     assert [h.text for h, _ in hits] == ["new words"]
+
+
+async def test_delete_removes_the_meeting_and_its_chunks(store):
+    await store.save_meeting(_meeting("a", 1), [_chunk("a", 0, "budget talk", [1.0, 0.0, 0.0])])
+    await store.save_meeting(_meeting("b", 2), [_chunk("b", 0, "budget plan", [1.0, 0.0, 0.0])])
+
+    assert await store.delete_meeting("a") is True
+    assert await store.delete_meeting("a") is False  # already gone
+    assert await store.get_meeting("a") is None
+    hits = await store.search("budget", [1.0, 0.0, 0.0], limit=5)
+    assert [h.meeting_id for h, _ in hits] == ["b"]

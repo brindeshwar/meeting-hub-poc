@@ -27,13 +27,17 @@ and user stories, and answers questions about them. Use `ask_meetings` for quest
 for raw excerpts, `get_latest_meeting` / `list_meetings` to browse, and `create_jira_tasks` only when
 the user explicitly asks to create Jira tickets."""
 
-# Hints for MCP hosts (e.g. whether to ask the user before calling). Nothing here deletes data.
+# Hints for MCP hosts (e.g. whether to ask the user before calling). Only `delete_meeting` removes
+# data; it is marked destructive so hosts confirm with the user first.
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 INGEST = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
 )
 JIRA_WRITE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True
+)
+DELETE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False
 )
 
 # Tools that also return Block Kit for Slackbot's MCP client (in `_meta.slack.blocks`).
@@ -100,6 +104,16 @@ def create_server(service: MeetingService) -> MCPServer:
         used."""
         try:
             return await service.ask(question, limit, meeting_id)
+        except _EXPECTED_ERRORS as exc:
+            raise ToolError(str(exc)) from exc
+
+    @mcp.tool(title="Delete a meeting", annotations=DELETE)
+    async def delete_meeting(meeting_id: str, confirm_title: str) -> MeetingRecord:
+        """Permanently delete a meeting and its search index. `confirm_title` must be the meeting's
+        exact title (case-insensitive), as a safeguard. Jira tickets are not touched. Only call this
+        when the user explicitly asked to delete that meeting."""
+        try:
+            return await service.delete_meeting(meeting_id, confirm_title)
         except _EXPECTED_ERRORS as exc:
             raise ToolError(str(exc)) from exc
 

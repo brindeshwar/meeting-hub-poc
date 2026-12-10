@@ -17,6 +17,7 @@ EXPECTED_TOOLS = {
     "search_meetings",
     "ask_meetings",
     "create_jira_tasks",
+    "delete_meeting",
 }
 
 
@@ -72,7 +73,8 @@ async def test_tools_carry_annotations(service):
     assert tools["ingest_meeting"].read_only_hint is False
     jira = tools["create_jira_tasks"]
     assert (jira.read_only_hint, jira.idempotent_hint, jira.open_world_hint) == (False, True, True)
-    assert not any(a.destructive_hint for a in tools.values())
+    # Only delete_meeting removes data, and it says so (MCP hosts then confirm with the user).
+    assert {name for name, a in tools.items() if a.destructive_hint} == {"delete_meeting"}
 
 
 async def test_tools_have_human_readable_titles(service):
@@ -97,3 +99,19 @@ async def test_latest_meeting_returns_structured_data_and_slack_blocks(service):
     button = next(b for b in blocks if b["type"] == "actions")["elements"][0]
     assert button["action_id"] == "tool:create_jira_tasks"
     assert json.loads(button["value"])["dry_run"] is True  # a preview first, never a write
+
+
+async def test_delete_meeting_needs_the_title_and_removes_it(service):
+    async with Client(create_server(service)) as client:
+        meeting = unwrap_result(
+            await client.call_tool(
+                "ingest_meeting", {"title": "Eng sync", "transcript": TRANSCRIPT}
+            )
+        )
+        args = {"meeting_id": meeting["meeting_id"]}
+        wrong = await client.call_tool("delete_meeting", {**args, "confirm_title": "Other"})
+        assert wrong.is_error and "nothing was deleted" in wrong.content[0].text
+
+        deleted = await client.call_tool("delete_meeting", {**args, "confirm_title": "eng SYNC"})
+        assert unwrap_result(deleted)["title"] == "Eng sync"
+        assert unwrap_result(await client.call_tool("list_meetings", {})) == []

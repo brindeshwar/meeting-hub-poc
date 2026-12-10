@@ -10,6 +10,16 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+### Added
+- Hub tool `delete_meeting(meeting_id, confirm_title)`. It deletes a meeting and its search index,
+  refuses unless the title matches, and leaves Jira tickets alone. It is marked destructive so MCP
+  hosts confirm first, and the Slack agent never gets destructive tools.
+- `scripts/load_samples.py --replace [TITLE…]` re-loads sample meetings, e.g. after an extraction fix.
+
+### Fixed
+- Answers sometimes gave a deadline as a weekday ("due Thursday") instead of the stored date. Hub
+  answers and the Slack agent now always write YYYY-MM-DD, and name the due date of each owner's item.
+
 ## [0.4.3] - 2026-12-10
 
 ### Added

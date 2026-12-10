@@ -8,8 +8,8 @@
 
 | Check | State | As of |
 |---|---|---|
-| Tests (common 33, hub 67, slack 45, jira 33, e2e 2; Postgres tests need `TEST_DATABASE_URL`) | ✅ passing locally and in CI | 2026-12-10 |
-| Live check (`scripts/live_check.py`, samples in Neon) | ✅ 15/15 (asks, Jira dry runs, Slack conversations) | 2026-12-10 |
+| Tests (common 33, hub 72, slack 46, jira 33, e2e 2; Postgres tests need `TEST_DATABASE_URL`) | ✅ passing locally and in CI | 2026-12-10 |
+| Live check (`scripts/live_check.py`, samples in Neon) | ✅ 16/16 (asks, Jira dry runs, Slack conversations) | 2026-12-10 |
 | Evals (`evals/run_evals.py`, real models) | ✅ 100 % action items, due dates, answer facts, sources | 2026-12-10 |
 | Lint / format (ruff, one root config) | ✅ clean | 2026-12-09 |
 | Secret scan over the merged history | ✅ clean (Slack installation files and old `.env` removed) | 2026-12-09 |
@@ -33,7 +33,6 @@
 | 1 | Upload eval runs as LangSmith/Langfuse experiments | needs their keys; tracing already works |
 | 2 | Chunked extraction for very long transcripts | Groq's free 8K tokens/minute; today a long transcript falls through to NIM |
 | 3 | Pagination / date filters for `list_meetings`; speaker filter in `search_meetings` | carried over from the hub |
-| 4 | Delete-meeting tool | needs a confirmation pattern for agents |
 
 ## Decision log
 
@@ -50,10 +49,31 @@
 | 2026-12-10 | Postgres + pgvector on Neon (free) instead of MongoDB Atlas, for both the hub store and Slack agent memory | one `DATABASE_URL`; HNSW vector index + full-text GIN index, fused by RRF in one SQL query; official LangGraph `AsyncPostgresSaver`; any Postgres works (CI uses `pgvector/pgvector`) | Atlas M0 (too much setup), Cloudflare Vectorize + D1 (vector-only, ~4.8K chunks free, no LangGraph saver), local SQLite (data on one PC) |
 | 2026-12-10 | NIM fallback is `nvidia/nemotron-3-ultra-550b-a55b` | NIM retired `openai/gpt-oss-120b` on 2026-09-03 (410 Gone); of the tool-calling models NIM serves, Nemotron 3 Ultra answered a tool call in ~5 s and is NVIDIA's own flagship | `nemotron-3.5-lightning-30b` (faster, weaker), Kimi K3.1 Pro (~20 s), GLM-5.3 Flash (~40 s) |
 | 2026-12-10 | Spoken deadlines are resolved in code; answers quote stored action items | the model got "next Wednesday"/"by Friday" wrong live (a Friday, a Sunday); code is exact for common phrases and the prompt's 14-day calendar covers the rest | trusting the model's date arithmetic; prompt rules alone (tried, still wrong) |
+| 2026-12-10 | `delete_meeting` needs the meeting's title as confirmation and is never given to the Slack agent | a stale id or a misread chat message must not delete a meeting; MCP hosts confirm destructive tools with the user, but the Slack agent has no such step | a soft delete; a confirmation button in Slack (more UI for a POC) |
 | 2026-12-09 | LangSmith and Langfuse both supported, each on only when its keys are set | user wanted both; switching is just `.env` | pick one |
 | 2026-12-09 | Tests run once per project | each service has its own `tests` package and fakes; renaming them all would churn every test file | one pytest run with renamed test packages |
 
 ## Handoff log
+
+### 2026-12-10: Claude (Opus 5.5) · Exact dates in answers, delete_meeting
+**Changed:**
+- `ANSWER_PROMPT` and the Slack prompt now require YYYY-MM-DD dates, never a weekday alone.
+- The hub's answers name the due date of each owner's item.
+- New hub tool `delete_meeting(meeting_id, confirm_title)`, marked destructive. The Slack agent drops
+  destructive tools.
+- `load_samples.py --replace [TITLE…]`.
+- New live check for the Q1 question.
+
+**Verified:**
+- The prompt change was tested in-process with 4 answers per prompt to the Q1 question: the date
+  was in 1 of 4 before and 4 of 4 after.
+- `check.py` passes. The Postgres delete test is skipped locally (Docker off) and runs in CI.
+- Re-loaded "Design review: onboarding": Lena's Figma task is back.
+- `live_check.py` 16/16.
+- In Slack: the Q1 answer shows 2026-12-10; `/lastmeetingtodo` lists both tasks.
+
+**Note:** stopping the Slack bot with Ctrl-C prints an aiohttp "Unclosed client session" traceback.
+It is noise and harmless.
 
 ### 2026-12-10: Claude (Opus 5.5) · Final docs
 **Changed:**

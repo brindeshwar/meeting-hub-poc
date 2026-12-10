@@ -299,3 +299,17 @@ async def test_jira_tool_takes_a_meeting_title_instead_of_the_latest(llm):
         )
     assert result["message"].startswith("'Data pipeline sync':")
     assert b"Data pipeline sync" in sent[0]
+
+
+async def test_delete_meeting_checks_the_title(service):
+    meeting = await service.ingest("Eng sync", MIGRATION)
+    with pytest.raises(ValueError, match="nothing was deleted"):
+        await service.delete_meeting(meeting.meeting_id, "Marketing")
+    assert (await service.get_meeting(meeting.meeting_id)).title == "Eng sync"
+
+    await service.delete_meeting(meeting.meeting_id, "  eng   sync ")
+    with pytest.raises(MeetingNotFoundError):
+        await service.get_meeting(meeting.meeting_id)
+    assert await service.search("rollback plan") == []
+    with pytest.raises(MeetingNotFoundError):
+        await service.delete_meeting(meeting.meeting_id, "Eng sync")

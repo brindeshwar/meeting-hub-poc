@@ -63,7 +63,10 @@ ANSWER_PROMPT = """You answer questions about past meetings using only the excer
 If the excerpts do not contain the answer, say you could not find it in the meeting notes.
 Mention which meeting (by title) an answer comes from. Be concise.
 For owners and due dates, use the "Action items" notes when given: their dates are already resolved,
-so quote them exactly and never work a date out from words like "by Friday" in the excerpts."""
+so quote them exactly and never work a date out from words like "by Friday" in the excerpts.
+Always write each due date as YYYY-MM-DD (you may add the weekday in brackets), never a weekday or a
+relative phrase alone. When the answer names an owner of an action item, give that item's due date
+too, if it has one."""
 
 
 insight_dates = deadline_context  # kept for callers and tests
