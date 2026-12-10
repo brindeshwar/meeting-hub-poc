@@ -49,7 +49,10 @@ INSIGHTS_PROMPT = (
 """
     + DEADLINE_RULES
     + """
-Only include a due date or assignee when the transcript actually states one; otherwise use null.
+Assignee: the person who committed to the task. When a speaker commits themselves ("Julia: I'll post
+the job ads"), that speaker is the assignee; when someone is asked and agrees ("Eve, can you own it?"
+/ "Eve: Sure"), it is the person asked. Use null only when nobody took the task on.
+Only include a due date when the transcript states one; otherwise use null.
 Action items must be concrete tasks someone committed to, not general discussion.
 User stories should capture product needs that came up; return an empty list if there were none."""
 )

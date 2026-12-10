@@ -10,6 +10,12 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+### Fixed
+- Extraction left the owner empty when a speaker took a task themselves ("Julia: I'll post the job
+  ads"). Both extractors (hub and Jira service) now say who the assignee is in that case.
+- Evals: fact matching treats hyphens as spaces, so "dark‑mode" (non-breaking hyphen) counts as
+  "dark mode".
+
 ## [0.4.1] - 2026-12-10
 
 ### Fixed

@@ -37,8 +37,10 @@ DASHES = str.maketrans({c: "-" for c in "‐‑‒–—―−"})
 
 
 def normalise(text: str) -> str:
-    """Lower-case, plain hyphens and spaces (models like non-breaking hyphens in dates)."""
-    return " ".join(text.translate(DASHES).replace(" ", " ").lower().split())
+    """Lower-case; every kind of hyphen and space becomes one space, so "dark-mode" (even with a
+    non-breaking hyphen) matches "dark mode". Applied to both sides, so dates still match."""
+    text = text.translate(DASHES).replace("-", " ")
+    return " ".join(text.replace(" ", " ").lower().split())
 
 
 def load_jsonl(path: Path) -> list[dict[str, Any]]:
