@@ -10,6 +10,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-10
+
 ### Fixed
 - Extraction left the owner empty when a speaker took a task themselves ("Julia: I'll post the job
   ads"). Both extractors (hub and Jira service) now say who the assignee is in that case.
@@ -104,6 +106,7 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - The unused `httpx2` dev dependency.
 - `google-genai` and all Gemini code (including the Gemini 3 thought-signature handling).
 
-[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/brindeshwar/meeting-hub-poc/releases/tag/v0.4.0
