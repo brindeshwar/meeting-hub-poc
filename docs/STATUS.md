@@ -8,7 +8,8 @@
 
 | Check | State | As of |
 |---|---|---|
-| Tests (common 33, hub 65, slack 45, jira 33, e2e 2 (now checks warnings); Postgres tests need `TEST_DATABASE_URL`) | ✅ passing locally and in CI | 2026-12-10 |
+| Tests (common 33, hub 67, slack 45, jira 33, e2e 2; Postgres tests need `TEST_DATABASE_URL`) | ✅ passing locally and in CI | 2026-12-10 |
+| Live check (`scripts/live_check.py`, samples in Neon) | ✅ 15/15 (asks, Jira dry runs, Slack conversations) | 2026-12-10 |
 | Evals (`evals/run_evals.py`, real models) | ✅ 100 % action items, due dates, answer facts, sources | 2026-12-10 |
 | Lint / format (ruff, one root config) | ✅ clean | 2026-12-09 |
 | Secret scan over the merged history | ✅ clean (Slack installation files and old `.env` removed) | 2026-12-09 |
@@ -30,9 +31,9 @@
 | # | Item | Notes |
 |---|---|---|
 | 1 | Upload eval runs as LangSmith/Langfuse experiments | needs their keys; tracing already works |
-| 3 | Chunked extraction for very long transcripts | Groq's free 8K tokens/minute; today a long transcript falls through to NIM |
-| 4 | Pagination / date filters for `list_meetings`; speaker filter in `search_meetings` | carried over from the hub |
-| 5 | Delete-meeting tool | needs a confirmation pattern for agents |
+| 2 | Chunked extraction for very long transcripts | Groq's free 8K tokens/minute; today a long transcript falls through to NIM |
+| 3 | Pagination / date filters for `list_meetings`; speaker filter in `search_meetings` | carried over from the hub |
+| 4 | Delete-meeting tool | needs a confirmation pattern for agents |
 
 ## Decision log
 
@@ -53,6 +54,24 @@
 | 2026-12-09 | Tests run once per project | each service has its own `tests` package and fakes; renaming them all would churn every test file | one pytest run with renamed test packages |
 
 ## Handoff log
+
+### 2026-12-10: Claude (Opus 5.5) · Final docs
+**Changed:**
+- Rewrote the root README: features, stack, quick start, a sample walkthrough, tools, quality layers,
+  layout and limitations.
+- Added `samples/README.md`.
+- `docs/ARCHITECTURE.md`: new layout, a testing-layers table, the deadline and `meeting_title` flows.
+- The hub README now documents `meeting_title`.
+- SETUP points at the samples instead of `seed_meetings.py`.
+- Updated the health table and renumbered the backlog.
+
+**Plan audit:** everything in the v0.4 plan is done. The exceptions are deliberate changes, recorded in
+the decision log above: Neon Postgres instead of MongoDB, and a NIM model change.
+- Done: LangChain/LangGraph across all three services, Groq with NIM fallback, Cloudflare embeddings,
+  Postgres checkpointer memory, LangSmith/Langfuse tracing, evals, e2e, compose and SETUP.
+- Open: backlog item 1, uploading eval runs as tracing experiments.
+
+**Verified:** `check.py` passes. Docs only; no code changed.
 
 ### 2026-12-10: Claude (Opus 5.5) · Synthetic samples and live check
 **Changed:**

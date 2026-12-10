@@ -129,15 +129,17 @@ uv run slack-bot                         # Socket Mode
 uv run streamlit run services/hub/streamlit_app.py   # optional web UI
 ```
 
-To load sample meetings, run this from `services/hub` once the hub is up:
+To load the six synthetic sample meetings and check the whole system once the hub is up (see
+[`samples/README.md`](samples/README.md)):
 
 ```bash
-uv run python scripts/seed_meetings.py
+uv run python scripts/load_samples.py
+uv run python scripts/live_check.py
 ```
 
 Or run everything with Docker: `docker compose up --build`. Add `--profile slack` for the bot.
 
-**Try it:** in Slack, DM the bot or @mention it with *"What did we decide about the launch date?"*
+**Try it:** in Slack, DM the bot or @mention it with *"What did we decide in the security incident retro?"*
 Follow-up questions in the same thread keep their context.
 
 ## 9. Optional: Slackbot over MCP
@@ -170,7 +172,7 @@ To fit the Groq budget of 8K tokens/min, the code caps:
 
 - **`NoLLMConfiguredError` or a 503 from the Jira service**: neither `GROQ_API_KEY` nor `NVIDIA_API_KEY` is set.
 - **401 from the hub**: `MCP_AUTH_TOKEN` differs between the processes. Everything reads the same root `.env`.
-- **Search returns nothing**: no meetings are stored yet. Run `seed_meetings.py`. Without
+- **Search returns nothing**: no meetings are stored yet. Run `scripts/load_samples.py`. Without
   `DATABASE_URL`, meetings vanish when the hub restarts.
 - **`SSL`/connection errors to Neon**: the free compute sleeps when idle; the first query wakes it
   (a second or two). Check `uv run python scripts/smoke.py postgres`.

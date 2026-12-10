@@ -51,9 +51,12 @@ services/hub     MCP server, store, LLM, Streamlit page, scripts
 services/slack   Slack bot (Bolt), agent, Slack manifest
 services/jira    Jira task service (FastAPI)
 packages/common  code shared by the services
+e2e/             offline end-to-end test across the three services
+evals/           labelled dataset + scorer for the real models
+samples/         synthetic meetings + live checks
 docs/            system docs (this file, INTEGRATION.md, STATUS.md)
 compose.yaml     all services in Docker, one .env
-scripts/check.py the CI checks, locally
+scripts/         check.py (= CI), smoke.py, load_samples.py, live_check.py
 ```
 
 Each service depends only on `packages/common` and third-party packages, never on another service.
@@ -67,10 +70,21 @@ container only its own variables. See `.env.example` for every name and where it
 
 ## Request flows
 
-- **Ingest:** client → `ingest_meeting` → chunk transcript → (extract insights ∥ embed chunks) → store.
+- **Ingest:** client → `ingest_meeting` → chunk the transcript → (extract insights ∥ embed chunks) → store.
+  Extraction resolves spoken deadlines ("by Friday") against the meeting date in code
+  (`meeting_common.dates`). The model only reports the phrase.
 - **Ask:** client → `ask_meetings` → hybrid search (vector + full text, reciprocal rank fusion) → LLM
   answer grounded in the hits, with sources.
-- **To Jira:** client → `create_jira_tasks` (dry run first) → hub `POST /tasks` → Jira service → one
+- **To Jira:** client → `create_jira_tasks` (pick the meeting by `meeting_id` or `meeting_title`; dry run first) → hub `POST /tasks` → Jira service → one
   label search, bulk create, partial updates.
 - **Slack agent:** mention or DM → agent session status → LLM chooses tools → task cards per tool call
   → streamed answer, with a stop button and feedback buttons.
+
+## Testing layers
+
+| Layer | Where | Network |
+|---|---|---|
+| Unit and integration tests | `services/*/tests`, `packages/common/tests` | none: fakes for LLM, Jira, Slack, MCP in-process; Postgres only with `TEST_DATABASE_URL` |
+| End-to-end | `e2e/` | none: a real MCP client, hub and Jira service app, with a fake Jira Cloud over `httpx.MockTransport` |
+| Evals | `evals/` | real models, in-memory store |
+| Live check | `samples/` + `scripts/live_check.py` | the running system: real models, your database, Jira dry runs, the Slack agent |
