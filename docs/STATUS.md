@@ -54,6 +54,18 @@
 
 ## Handoff log
 
+### 2026-12-10: Claude (Opus 5.5) · Local folder move, owner fix
+**Changed:** the working copy now lives in `D:\Projects\meeting-hub` (GitHub repo name unchanged; the
+old `D:\internship` workspace and the archived `poc_*` clones are gone). Extraction prompts (hub and
+Jira) now make the speaker the assignee for self-commitments ("I'll …"); the eval scorer treats
+hyphens as spaces. Local `docs/*.docx` notes are gitignored.
+
+**Verified:** from the new folder: fresh `.venv`, `scripts/check.py` (178 tests incl. Postgres and e2e),
+smoke test 6/6, evals 100 % on two runs (88 % before the fix), Jira dry run through MCP, Slack DM with a
+thread follow-up that previewed MH-5 via Jira.
+
+**Next:** nothing blocking; backlog below.
+
 ### 2026-12-10: Claude (Opus 5.5) · Jira live
 **Changed:** new free Jira site `brindesharma.atlassian.net` with project `MH` (key renamed from the
 template's `SCRUM`); `JIRA_*` in `.env`. Hub keeps the Jira service's per-ticket warnings; the Slack
