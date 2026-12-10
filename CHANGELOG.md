@@ -10,6 +10,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-10
+
 ### Added
 - `samples/`: six synthetic meetings plus `checks.jsonl`. `scripts/load_samples.py` loads them into a
   running hub (skipping titles already stored). `scripts/live_check.py` then checks the live system
@@ -17,6 +19,10 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
   multi-turn conversations with the Slack agent.
 - `create_jira_tasks` takes an optional `meeting_title` (the exact title or a unique part of it), and
   its message now starts with the meeting title.
+
+### Changed
+- The README is now the project's full overview, with a sample walkthrough, the quality layers and the
+  limitations. Also added `samples/README.md` and a testing-layers section in `docs/ARCHITECTURE.md`.
 
 ### Fixed
 - The Slack agent previewed the latest meeting's Jira tickets when asked about a different meeting.
@@ -120,7 +126,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - The unused `httpx2` dev dependency.
 - `google-genai` and all Gemini code (including the Gemini 3 thought-signature handling).
 
-[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/brindeshwar/meeting-hub-poc/releases/tag/v0.4.0
