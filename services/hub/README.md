@@ -32,6 +32,7 @@ Because it is plain MCP, you can also plug it into Claude Desktop, Claude Code o
 | `search_meetings(query, limit, meeting_id?)` | Hybrid search (vector + full-text, rank-fused), returns excerpts with scores |
 | `ask_meetings(question, limit, meeting_id?)` | RAG answer with cited sources |
 | `create_jira_tasks(meeting_id?, meeting_title?, dry_run?)` | Sends a meeting's action items to the Jira service (by id, by title, or the latest); safe to re-run |
+| `delete_meeting(meeting_id, confirm_title)` | Deletes a meeting and its chunks (destructive; the title must match). Jira tickets are kept |
 
 Errors (bad input, unknown meeting, LLM or Jira failures) come back as readable MCP tool errors. Nothing
 is silently swallowed or replaced with fallback results.

@@ -107,6 +107,23 @@ async def test_unknown_tools_use_the_hub_title():
     assert events[0].title == "List speakers"
 
 
+async def test_destructive_hub_tools_are_never_given_to_the_agent():
+    from mcp.types import ToolAnnotations
+
+    hub = FakeHub()
+    hub.tools.append(
+        Tool(
+            name="delete_meeting",
+            inputSchema={"type": "object"},
+            annotations=ToolAnnotations(destructive_hint=True),
+        )
+    )
+    model = ScriptedModel(script=[AIMessage("Done.")])
+    await collect(MeetingAgent(hub, model), "delete the last meeting")
+    assert "delete_meeting" not in model.bound_tools
+    assert "ask_meetings" in model.bound_tools
+
+
 async def test_follow_up_in_the_same_thread_remembers_the_conversation():
     model = ScriptedModel(script=[AIMessage("Eve writes the rollback plan."), AIMessage("Eve.")])
     agent = MeetingAgent(FakeHub(), model)

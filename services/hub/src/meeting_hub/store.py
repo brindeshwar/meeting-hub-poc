@@ -21,6 +21,10 @@ class MeetingStore(Protocol):
 
     async def get_meeting(self, meeting_id: str) -> MeetingRecord | None: ...
 
+    async def delete_meeting(self, meeting_id: str) -> bool:
+        """Remove a meeting and its chunks; False if it didn't exist."""
+        ...
+
     async def list_meetings(self, limit: int | None) -> list[MeetingRecord]:
         """Newest first; `None` means all (used by re-embedding)."""
         ...
@@ -73,6 +77,10 @@ class InMemoryStore:
 
     async def get_meeting(self, meeting_id: str) -> MeetingRecord | None:
         return self._meetings.get(meeting_id)
+
+    async def delete_meeting(self, meeting_id: str) -> bool:
+        self._chunks.pop(meeting_id, None)
+        return self._meetings.pop(meeting_id, None) is not None
 
     async def list_meetings(self, limit: int | None) -> list[MeetingRecord]:
         ordered = sorted(self._meetings.values(), key=lambda m: m.held_at, reverse=True)
@@ -216,6 +224,12 @@ class PostgresStore:
             )
             row = await cur.fetchone()
         return MeetingRecord.model_validate(row["record"]) if row else None
+
+    async def delete_meeting(self, meeting_id: str) -> bool:
+        async with self._pool.connection() as conn:
+            # Chunks go with it (ON DELETE CASCADE).
+            cur = await conn.execute("DELETE FROM meetings WHERE meeting_id = %s", (meeting_id,))
+        return cur.rowcount > 0
 
     async def list_meetings(self, limit: int | None) -> list[MeetingRecord]:
         async with self._pool.connection() as conn:

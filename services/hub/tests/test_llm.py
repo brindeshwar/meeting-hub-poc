@@ -139,3 +139,10 @@ def test_due_phrase_is_internal_and_not_serialized():
     item = ActionItem(summary="Send slides", due_date="2026-12-11", due_phrase="by Friday")
     assert "due_phrase" not in item.model_dump()
     assert "due_phrase" in ActionItem.model_json_schema()["properties"]  # the model still fills it
+
+
+def test_answers_must_give_due_dates_as_dates():
+    # Regression: an answer said "due Thursday" although the stored date was 2026-12-10.
+    from meeting_hub.llm import ANSWER_PROMPT
+
+    assert "YYYY-MM-DD" in ANSWER_PROMPT and "never a weekday" in ANSWER_PROMPT

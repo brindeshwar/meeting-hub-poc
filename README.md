@@ -77,7 +77,8 @@ uv run streamlit run services/hub/streamlit_app.py   # optional web UI
 roadmap, a data pipeline sync and a design review.
 
 ```bash
-uv run python scripts/load_samples.py   # ingest them through the running hub (skips ones already stored)
+uv run python scripts/load_samples.py   # ingest them through the running hub (skips ones already stored;
+                                        # --replace [TITLE] re-loads them)
 uv run python scripts/live_check.py     # 15 live checks: answers, Jira dry runs, Slack conversations
 ```
 
@@ -100,6 +101,7 @@ Then, in Slack:
 | `search_meetings(query, limit, meeting_id?)` | Hybrid search; returns excerpts with scores |
 | `ask_meetings(question, limit, meeting_id?)` | Grounded answer with cited sources |
 | `create_jira_tasks(meeting_id? \| meeting_title?, dry_run)` | Create or update Jira tasks for a meeting's action items (the latest meeting if none is given) |
+| `delete_meeting(meeting_id, confirm_title)` | Delete a meeting and its search index. The title must match; Jira tickets are kept. Not available to the Slack agent |
 
 The arguments and result shapes are specified in [`docs/INTEGRATION.md`](docs/INTEGRATION.md). To
 connect Claude Desktop or Slackbot, see the [hub README](services/hub/README.md).
@@ -151,7 +153,6 @@ This is a proof of concept:
 
 - Free tiers set the pace. Groq allows 8K tokens a minute, so very long transcripts fall through to
   the slower NIM fallback.
-- There is no delete-meeting tool yet.
 - Jira owners are matched by name through Jira's user search. Owners with no unique match stay unassigned, with a warning.
 
 See the backlog in [`docs/STATUS.md`](docs/STATUS.md).

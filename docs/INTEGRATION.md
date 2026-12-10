@@ -98,6 +98,7 @@ with a readable text message.
 | `search_meetings` | `query: str`, `limit=5`, `meeting_id?` | `SearchHit[]` (hybrid: vector + keyword) | read-only |
 | `ask_meetings` | `question: str`, `limit=5`, `meeting_id?` | `Answer` | read-only |
 | `create_jira_tasks` | `meeting_id?` or `meeting_title?` (exact or unique part of a title; default latest), `dry_run=false` | `JiraSyncResult` | write, idempotent, open-world |
+| `delete_meeting` | `meeting_id: str`, `confirm_title: str` (must equal the meeting's title, case-insensitive) | the deleted `MeetingRecord` (no transcript) | **destructive**, idempotent |
 
 Every tool also has a human-readable `title` ("Latest meeting", "Create Jira tasks", …), which
 Slackbot shows to users.
@@ -110,7 +111,9 @@ tickets"*. That is the human confirmation step before any Jira write. Other clie
 
 **Annotations** are MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`,
 `openWorldHint`). Hosts such as Claude Desktop use them to decide when to ask the user before calling a
-tool. No tool is destructive: `create_jira_tasks` never deletes or clears Jira data.
+tool. Only `delete_meeting` is destructive. It removes the meeting and its search chunks, but not Jira
+tickets, and it refuses unless `confirm_title` matches. `create_jira_tasks` never deletes or clears
+Jira data.
 
 ```text
 MeetingRecord { meeting_id, title, held_at (ISO), summary, action_items: ActionItem[],
@@ -129,9 +132,10 @@ JiraSyncResult{ message: str, results: [{summary, status, jira_key?, jira_url?, 
 | `create_jira_tasks` | `/meetingtojira [preview]`, agent (only when explicitly asked) | Meetings tab buttons |
 | `ask_meetings`, `search_meetings`, `list_meetings`, `get_meeting` | agent (picked dynamically) | Ask / Meetings tabs |
 | `ingest_meeting` | agent | Add meeting tab, seed script |
+| `delete_meeting` | never: the agent drops destructive tools | `scripts/load_samples.py --replace` |
 
 The Slack agent discovers tools at runtime (`list_tools`), so **new tools appear in Slack
-automatically**. Their docstrings are the descriptions the model reads, so write them for an LLM. Their
+automatically**, except tools marked `destructiveHint`, which it never gets. Their docstrings are the descriptions the model reads, so write them for an LLM. Their
 `title`s become task-card titles for tools the bot doesn't know by name.
 
 ## Change procedure

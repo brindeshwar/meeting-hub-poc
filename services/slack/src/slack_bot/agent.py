@@ -29,7 +29,8 @@ SYSTEM_PROMPT = """You are Meeting Hub, a Slack assistant for a team's meetings.
 Use the tools to look things up; never invent meeting content. Prefer `ask_meetings` for questions
 and `get_latest_meeting` for "last meeting" requests. Earlier messages are this Slack thread's
 conversation with you; use them to resolve follow-ups like "who owns that?".
-Dates: quote due dates exactly as the tools return them (YYYY-MM-DD, with the weekday if you like).
+Dates: always write due dates as YYYY-MM-DD, exactly as the tools return them (you may add the
+weekday in brackets), never a weekday or a relative phrase alone.
 Never work out a date yourself from words like "next Wednesday"; if you need one, read the meeting's
 action items (`get_meeting` or `get_latest_meeting`), which carry the resolved dates.
 Only call `create_jira_tasks` without dry_run when the user explicitly asks to create Jira tickets or
@@ -133,7 +134,13 @@ class MeetingAgent:
         """Answer `question` in the conversation `thread_id`, yielding ToolStarted/ToolFinished
         around tool calls and the answer as TextDeltas."""
         async with self._hub.connect() as session:
-            hub_tools = await session.list_tools()
+            # Destructive tools (delete_meeting) are for MCP clients that confirm with the user;
+            # a chat agent could misread a message and delete data, so it never gets them.
+            hub_tools = [
+                t
+                for t in await session.list_tools()
+                if not (t.annotations and t.annotations.destructive_hint)
+            ]
             titles = {t.name: TOOL_TITLES.get(t.name) or t.title or "Working" for t in hub_tools}
             agent = create_agent(
                 self._model,
