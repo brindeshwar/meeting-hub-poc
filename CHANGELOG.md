@@ -10,6 +10,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-10
+
 ### Fixed
 - The hub dropped the Jira service's per-ticket `warnings` (e.g. "No Jira user matches 'Eve'; left
   unassigned."), so Slack never showed them. `JiraTaskResult` now carries them, as the contract says.
@@ -96,5 +98,6 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - The unused `httpx2` dev dependency.
 - `google-genai` and all Gemini code (including the Gemini 3 thought-signature handling).
 
-[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/brindeshwar/meeting-hub-poc/releases/tag/v0.4.0
