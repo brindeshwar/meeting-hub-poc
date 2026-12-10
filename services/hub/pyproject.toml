@@ -1,6 +1,6 @@
 [project]
 name = "meeting-hub"
-version = "0.4.0"
+version = "0.4.1"
 description = "MCP server that stores meeting transcripts, answers questions about them, and pushes action items to Jira"
 readme = "README.md"
 requires-python = ">=3.12"
