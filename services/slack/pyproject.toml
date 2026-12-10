@@ -1,6 +1,6 @@
 [project]
 name = "slack-bot"
-version = "0.4.2"
+version = "0.4.3"
 description = "Slack bot that answers questions about meetings and creates Jira tasks through the meeting hub"
 readme = "README.md"
 requires-python = ">=3.12"

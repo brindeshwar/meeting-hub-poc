@@ -1,6 +1,6 @@
 [project]
 name = "jira-task-service"
-version = "0.4.2"
+version = "0.4.3"
 description = "Turns meeting action items (or raw transcripts) into Jira tasks, idempotently"
 readme = "README.md"
 requires-python = ">=3.12"
