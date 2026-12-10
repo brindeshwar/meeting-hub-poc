@@ -120,7 +120,13 @@ With neither filled in, tracing is off and costs nothing.
 
 ## 8. Run it
 
-Use one terminal per service, from the repo root, in this order:
+One command starts everything in the right order, and Ctrl-C stops it all:
+
+```bash
+uv run python scripts/run_all.py         # add --ui for Streamlit; --no-slack / --no-jira to skip one
+```
+
+Or use one terminal per service, from the repo root, in this order:
 
 ```bash
 uv run jira-task-service                 # :8000

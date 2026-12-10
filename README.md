@@ -61,11 +61,16 @@ git clone https://github.com/brindeshwar/meeting-hub-poc.git && cd meeting-hub-p
 uv sync                          # one .venv for everything
 cp .env.example .env             # fill in the keys (see SETUP.md)
 
-uv run jira-task-service         # http://127.0.0.1:8000  (API docs at /docs)
-uv run meeting-hub               # http://127.0.0.1:8001/mcp
-uv run slack-bot                 # Slack, Socket Mode
-uv run streamlit run services/hub/streamlit_app.py   # optional web UI
+uv run python scripts/run_all.py # everything, one command; Ctrl-C stops it all
 ```
+
+`run_all.py` starts the Jira service (:8000), then the hub (http://127.0.0.1:8001/mcp), then the
+Slack bot, each once the previous one is up. Every output line is prefixed with the service name, and
+services whose keys aren't in `.env` are skipped. Add `--ui` for the Streamlit UI, or use
+`--no-slack` / `--no-jira` to leave one out.
+
+To run a service on its own: `uv run jira-task-service`, `uv run meeting-hub`, `uv run slack-bot`, or
+`uv run streamlit run services/hub/streamlit_app.py`.
 
 - **No database?** Leave `DATABASE_URL` blank and everything stays in memory.
 - **No Jira?** Leave `JIRA_SERVICE_URL` blank; the other tools still work.
@@ -130,7 +135,7 @@ packages/common    meeting_common: settings, llm, observability, db, dates
 e2e/               offline end-to-end test across all three services
 evals/             labelled dataset and scorer for the real models
 samples/           synthetic meetings and live checks
-scripts/           check.py (= CI), smoke.py, load_samples.py, live_check.py
+scripts/           run_all.py (start everything), check.py (= CI), smoke.py, load_samples.py, live_check.py
 docs/              ARCHITECTURE, INTEGRATION (contract), STATUS (backlog, decisions, handoffs)
 compose.yaml       all services in Docker, one .env
 ```

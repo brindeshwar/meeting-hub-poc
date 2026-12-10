@@ -55,6 +55,20 @@
 
 ## Handoff log
 
+### 2026-12-10: Claude (Opus 5.5) · One-command run
+**Changed:** added `scripts/run_all.py` and documented it in README, SETUP and AGENTS. The children
+get the original environment, not the `.env` values: with `SLACK_CLIENT_ID` set as a real environment
+variable, Bolt switched to OAuth mode and ignored the bot token. Found in the first live run.
+
+**Verified:**
+- A live run started all three services in order: Jira, then hub, then Slack ("Bolt app is
+  running!"). After the fix there was no OAuth warning.
+- `list_meetings` and a Jira dry run went through hub → Jira service → Jira Cloud.
+- Ctrl-C stopped all three, and so did closing the tab; no stray processes were left.
+- `check.py` passes.
+
+**Project state:** done. Only the optional backlog is left.
+
 ### 2026-12-10: Claude (Opus 5.5) · Exact dates in answers, delete_meeting
 **Changed:**
 - `ANSWER_PROMPT` and the Slack prompt now require YYYY-MM-DD dates, never a weekday alone.
