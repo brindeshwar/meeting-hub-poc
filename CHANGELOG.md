@@ -10,6 +10,12 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+### Added
+- `scripts/run_all.py` starts the whole system with one command. It starts the Jira service, the hub
+  and the Slack bot in order, each once the previous one is listening, and prefixes their output with
+  the service name. It skips services that aren't configured, `--ui` adds Streamlit, and Ctrl-C
+  stops everything.
+
 ## [0.4.4] - 2026-12-10
 
 ### Added

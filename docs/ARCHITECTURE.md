@@ -56,7 +56,7 @@ evals/           labelled dataset + scorer for the real models
 samples/         synthetic meetings + live checks
 docs/            system docs (this file, INTEGRATION.md, STATUS.md)
 compose.yaml     all services in Docker, one .env
-scripts/         check.py (= CI), smoke.py, load_samples.py, live_check.py
+scripts/         run_all.py (start everything), check.py (= CI), smoke.py, load_samples.py, live_check.py
 ```
 
 Each service depends only on `packages/common` and third-party packages, never on another service.

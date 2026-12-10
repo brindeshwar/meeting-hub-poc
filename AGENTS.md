@@ -36,6 +36,7 @@ Read next: `docs/STATUS.md` (state, backlog, decisions, **handoff log**), `docs/
 |---|---|
 | Install / update everything | `uv sync` (one `.venv` and one `uv.lock` for the whole repo) |
 | Configure | `cp .env.example .env`, then fill it in (see `SETUP.md`) |
+| Run everything (one command) | `uv run python scripts/run_all.py` (`--ui`, `--no-slack`, `--no-jira`; Ctrl-C stops all) |
 | Run the Jira service | `uv run jira-task-service` (http://127.0.0.1:8000) |
 | Run the hub | `uv run meeting-hub` (http://127.0.0.1:8001/mcp) |
 | Run the Slack bot | `uv run slack-bot` |
