@@ -34,6 +34,8 @@ the job ads"), that speaker is the assignee; when someone is asked and agrees ("
 / "Eve: Sure"), it is the person asked. Use null only when nobody took the task on.
 Only fill due_date when the transcript states one; otherwise use null.
 Dates are YYYY-MM-DD. An action item is a concrete task someone committed to.
+List EVERY commitment: each "I'll ..." or accepted request is its own action item, even when several
+people commit in a row or a line also contains a decision. Do not merge or skip any.
 Return an empty list if there are none."""
 )
 

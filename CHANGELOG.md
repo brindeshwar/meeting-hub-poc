@@ -10,6 +10,20 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+### Added
+- `samples/`: six synthetic meetings plus `checks.jsonl`. `scripts/load_samples.py` loads them into a
+  running hub (skipping titles already stored). `scripts/live_check.py` then checks the live system
+  end to end: `ask_meetings` answers, Jira dry-run previews (owners must resolve to Jira users), and
+  multi-turn conversations with the Slack agent.
+- `create_jira_tasks` takes an optional `meeting_title` (the exact title or a unique part of it), and
+  its message now starts with the meeting title.
+
+### Fixed
+- The Slack agent previewed the latest meeting's Jira tickets when asked about a different meeting.
+  It now passes the meeting it was asked about.
+- Extraction skipped one of several commitments made in a row ("I'll update the Figma flows by
+  Friday"). Both extraction prompts now ask for every commitment.
+
 ## [0.4.2] - 2026-12-10
 
 ### Fixed

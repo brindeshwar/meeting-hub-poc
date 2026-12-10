@@ -97,7 +97,7 @@ with a readable text message.
 | `get_latest_meeting` | (none) | `MeetingRecord` (no transcript) | read-only |
 | `search_meetings` | `query: str`, `limit=5`, `meeting_id?` | `SearchHit[]` (hybrid: vector + keyword) | read-only |
 | `ask_meetings` | `question: str`, `limit=5`, `meeting_id?` | `Answer` | read-only |
-| `create_jira_tasks` | `meeting_id?` (default latest), `dry_run=false` | `JiraSyncResult` | write, idempotent, open-world |
+| `create_jira_tasks` | `meeting_id?` or `meeting_title?` (exact or unique part of a title; default latest), `dry_run=false` | `JiraSyncResult` | write, idempotent, open-world |
 
 Every tool also has a human-readable `title` ("Latest meeting", "Create Jira tasks", …), which
 Slackbot shows to users.
@@ -117,7 +117,8 @@ MeetingRecord { meeting_id, title, held_at (ISO), summary, action_items: ActionI
                 user_stories: str[], ingested_at, transcript: str|null }
 SearchHit     { meeting_id, meeting_title, chunk_index, text, speakers: str[], score: float }
 Answer        { answer: str, sources: SearchHit[] }
-JiraSyncResult{ message: str, results: [{summary, status, jira_key?, jira_url?, message?}] }
+JiraSyncResult{ message: str, results: [{summary, status, jira_key?, jira_url?, message?, warnings: str[]}] }
+               # the hub's message starts with the meeting title: "'Eng sync': 1 created."
 ```
 
 ### Who uses what

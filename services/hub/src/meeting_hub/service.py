@@ -213,6 +213,24 @@ class MeetingService:
                 lines.append(f"- {item.summary} (owner: {owner}; due: {due})")
         return "\n".join(lines)
 
+    async def find_meeting(self, title: str) -> MeetingRecord:
+        """The one meeting whose title matches ``title`` (exactly, else as a case-insensitive part).
+
+        Lets agents name a meeting instead of looking up its id first: they reliably skipped that
+        step and silently got the latest meeting instead."""
+        wanted = " ".join(title.lower().split())
+        if not wanted:
+            raise ValueError("Give a meeting title to look for.")
+        meetings = await self._store.list_meetings(None)
+        exact = [m for m in meetings if m.title.lower() == wanted]
+        matches = exact or [m for m in meetings if wanted in m.title.lower()]
+        if not matches:
+            raise MeetingNotFoundError(f"No meeting titled like '{title}'.")
+        if len(matches) > 1:
+            titles = ", ".join(f"'{m.title}'" for m in matches[:5])
+            raise ValueError(f"'{title}' matches several meetings ({titles}); be more specific.")
+        return matches[0].model_copy(update={"transcript": None})
+
     async def send_action_items_to_jira(
         self, meeting_id: str | None = None, dry_run: bool = False
     ) -> JiraSyncResult:
@@ -223,12 +241,16 @@ class MeetingService:
             return JiraSyncResult(
                 message=f"'{meeting.title}' has no action items to send.", results=[]
             )
-        return await self._jira.sync_action_items(
+        result = await self._jira.sync_action_items(
             meeting.action_items,
             meeting_id=meeting.meeting_id,
             meeting_title=meeting.title,
             dry_run=dry_run,
         )
+        # Name the meeting, so a caller that relied on the "latest meeting" default can see which
+        # one it got (an agent once previewed the wrong meeting's tickets without noticing).
+        result.message = f"'{meeting.title}': {result.message}"
+        return result
 
     async def close(self) -> None:
         await self._store.close()

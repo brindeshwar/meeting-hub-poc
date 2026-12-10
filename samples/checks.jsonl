@@ -1,0 +1,13 @@
+{"kind": "ask", "question": "What is the goal of sprint 14?", "facts": [["offline"], ["cart"]], "meeting": "Mobile app sprint planning"}
+{"kind": "ask", "question": "What happened to push notifications?", "facts": [["next sprint", "moved", "postpone", "deferred"]], "meeting": "Mobile app sprint planning"}
+{"kind": "ask", "question": "Why are customers complaining about password resets?", "facts": [["late", "delay", "20", "30 minutes"]], "meeting": "Customer support review"}
+{"kind": "ask", "question": "Who is rotating the production keys and by when?", "facts": [["sara"], ["2026-12-08", "december 8", "8 december", "dec 8"]], "meeting": "Security incident retro"}
+{"kind": "ask", "question": "What are the Q1 priorities?", "facts": [["sso", "single sign"], ["billing"]], "meeting": "Q1 roadmap planning"}
+{"kind": "ask", "question": "What did we decide about the nightly ETL?", "facts": [["incremental"], ["dbt"]], "meeting": "Data pipeline sync"}
+{"kind": "ask", "question": "How many onboarding steps will there be?", "facts": [["three", "3"]], "meeting": "Design review: onboarding"}
+{"kind": "ask", "question": "What was decided about the company picnic?", "facts": [["could not find", "couldn't find", "not find", "no information", "not mentioned", "no mention", "don't have", "do not have"]], "meeting": null}
+{"kind": "jira", "meeting": "Security incident retro", "min_items": 3, "assigned_to_me": 1}
+{"kind": "jira", "meeting": "Data pipeline sync", "min_items": 2, "assigned_to_me": 1}
+{"kind": "slack", "name": "owner follow-up", "turns": [{"say": "What did we decide in the security incident retro?", "facts": [["secret scanning", "gitleaks"], ["90"]]}, {"say": "and who is writing the incident report?", "facts": [["ahmed"]]}, {"say": "when is it due?", "facts": [["2026-12-09", "december 9", "9 december", "dec 9", "wednesday"]]}]}
+{"kind": "slack", "name": "jira preview", "turns": [{"say": "Which Jira tickets would the data pipeline sync create? Preview only.", "facts": [["null", "timestamp"], ["alert"]], "tool": "create_jira_tasks"}]}
+{"kind": "slack", "name": "my tasks", "turns": [{"say": "What has Brindeshwar committed to in the last two weeks?", "facts": [["offline cart"], ["gitleaks"], ["alert"]]}]}
