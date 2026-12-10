@@ -87,6 +87,8 @@ class FakeJiraCloud:
             return httpx.Response(200, json={"issues": found})
         if path == "/user/search":
             name = request.url.params["query"]
+            if name == "Frank":  # someone who isn't a Jira user
+                return httpx.Response(200, json=[])
             user = {"accountId": f"acc-{name.lower()}", "displayName": name, "active": True}
             return httpx.Response(200, json=[user | {"accountType": "atlassian"}])
         if path == "/issue/bulk":
@@ -161,6 +163,10 @@ async def test_meeting_to_jira_tickets(jira_cloud):
         created = unwrap_result(await mcp.call_tool("create_jira_tasks", {}))
         assert [r["jira_key"] for r in created["results"]] == ["MH-1", "MH-2"]
         assert jira_cloud.issues["MH-1"]["duedate"] == "2026-12-15"
+        # An owner with no Jira account is reported back to the caller, not silently dropped.
+        assert created["results"][1]["warnings"] == [
+            "No Jira user matches 'Frank'; left unassigned."
+        ]
 
         again = unwrap_result(await mcp.call_tool("create_jira_tasks", {}))
         assert {r["status"] for r in again["results"]} == {"updated"}  # idempotent: no duplicates

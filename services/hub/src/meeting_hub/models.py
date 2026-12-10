@@ -88,6 +88,7 @@ class JiraTaskResult(BaseModel):
     jira_key: str | None = None
     jira_url: str | None = None
     message: str | None = None
+    warnings: list[str] = Field(default_factory=list)  # e.g. "No Jira user matches 'Eve'"
 
 
 class JiraSyncResult(BaseModel):

@@ -10,6 +10,12 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+### Fixed
+- The hub dropped the Jira service's per-ticket `warnings` (e.g. "No Jira user matches 'Eve'; left
+  unassigned."), so Slack never showed them. `JiraTaskResult` now carries them, as the contract says.
+- The Slack agent answered "which Jira tickets would…" from the meeting notes instead of calling
+  `create_jira_tasks` with `dry_run=true`, so it couldn't show tickets that already exist.
+
 ## [0.4.0] - 2026-12-10
 
 ### Added
