@@ -10,6 +10,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-10
+
 ### Added
 - Hub tool `delete_meeting(meeting_id, confirm_title)`. It deletes a meeting and its search index,
   refuses unless the title matches, and leaves Jira tickets alone. It is marked destructive so MCP
@@ -136,7 +138,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - The unused `httpx2` dev dependency.
 - `google-genai` and all Gemini code (including the Gemini 3 thought-signature handling).
 
-[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.0...v0.4.1
