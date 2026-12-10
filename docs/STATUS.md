@@ -54,6 +54,31 @@
 
 ## Handoff log
 
+### 2026-12-10: Claude (Opus 5.5) · Synthetic samples and live check
+**Changed:**
+- `samples/meetings.jsonl`: 6 synthetic meetings. `samples/checks.jsonl`: 8 ask, 2 Jira dry-run and
+  3 Slack conversation checks.
+- `scripts/load_samples.py` and `scripts/live_check.py`.
+- `create_jira_tasks(meeting_title=…)`. The result message names the meeting.
+- The Slack prompt passes the meeting the user named.
+- The "list every commitment" rule is in both extraction prompts.
+
+**Verified:**
+- Loaded the samples into Neon through the running hub.
+- `live_check.py` before the fixes: 14/15. The Slack Jira preview used the latest meeting.
+- After the fixes, on a second hub on :8011: 15/15 on two runs, with Jira dry runs only.
+- The prompt fix: 4/4 runs found both tasks of "Design review: onboarding", against 0/4 before.
+  The Jira extractor's copy of that rule was not run live.
+- `check.py` passes (Docker off, so the Postgres tests skipped).
+
+**Unfinished:**
+- "Design review: onboarding" was stored before the prompt fix, so it lacks Lena's Figma task. Fix it
+  by re-ingesting the meeting once a delete exists, or by renaming it.
+- The user's running hub (:8001) and bot still have the old code until they restart.
+
+**Next:** restart the services, then optionally run `live_check.py` in CI-like fashion before
+releases.
+
 ### 2026-12-10: Claude (Opus 5.5) · Local folder move, owner fix
 **Changed:** the working copy now lives in `D:\Projects\meeting-hub` (GitHub repo name unchanged; the
 old `D:\internship` workspace and the archived `poc_*` clones are gone). Extraction prompts (hub and

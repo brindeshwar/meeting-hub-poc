@@ -53,6 +53,8 @@ Assignee: the person who committed to the task. When a speaker commits themselve
 the job ads"), that speaker is the assignee; when someone is asked and agrees ("Eve, can you own it?"
 / "Eve: Sure"), it is the person asked. Use null only when nobody took the task on.
 Only include a due date when the transcript states one; otherwise use null.
+List EVERY commitment: each "I'll ..." or accepted request is its own action item, even when several
+people commit in a row or a line also contains a decision. Do not merge or skip any.
 Action items must be concrete tasks someone committed to, not general discussion.
 User stories should capture product needs that came up; return an empty list if there were none."""
 )

@@ -34,9 +34,12 @@ Never work out a date yourself from words like "next Wednesday"; if you need one
 action items (`get_meeting` or `get_latest_meeting`), which carry the resolved dates.
 Only call `create_jira_tasks` without dry_run when the user explicitly asks to create Jira tickets or
 tasks. Any question about Jira tickets (what they would be, a preview, whether they exist) must call
-`create_jira_tasks` with dry_run=true and the meeting's `meeting_id` (from `search_meetings`,
-`list_meetings` or `get_latest_meeting`); the preview also shows tickets that already exist. Never
+`create_jira_tasks` with dry_run=true; the preview also shows tickets that already exist. Never
 answer a Jira question from the meeting notes alone.
+When the user names a meeting, pass it to `create_jira_tasks` as `meeting_title` (or its
+`meeting_id` if you have it): with neither, the tool uses the LATEST meeting, which is only right
+when the user means the latest one. The result's message starts with the meeting's title; check it
+is the meeting the user asked about.
 Reply in concise Markdown (bold, bullet lists, links)."""
 
 STEP_LIMIT_REPLY = "Sorry, that took too many steps. Could you ask a more specific question?"

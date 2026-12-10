@@ -38,6 +38,7 @@ Without a database: leave `DATABASE_URL` blank (everything stays in memory). Eve
 ```bash
 uv run python scripts/check.py   # format, lint, every project's tests and the e2e test (same as CI)
 uv run python evals/run_evals.py # score extraction and answers with the real models (evals/README.md)
+uv run python scripts/load_samples.py && uv run python scripts/live_check.py  # live check against samples/
 uv run pre-commit install        # ruff, gitleaks and lockfile checks on every commit
 ```
 

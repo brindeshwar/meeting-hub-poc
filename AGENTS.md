@@ -44,6 +44,7 @@ Read next: `docs/STATUS.md` (state, backlog, decisions, **handoff log**), `docs/
 | One project's tests | `uv run pytest services/hub` (or `services/slack`, `services/jira`, `packages/common`, `e2e`) |
 | Evals (real models, needs keys) | `uv run python evals/run_evals.py` |
 | Live smoke test of every account | `uv run python scripts/smoke.py` |
+| Live end-to-end check (services running) | `uv run python scripts/load_samples.py`, then `uv run python scripts/live_check.py` |
 | Lint / format | `uv run ruff check .` / `uv run ruff format .` |
 | Pre-commit | `uv run pre-commit run --all-files` |
 | Everything in Docker | `docker compose up --build` (add `--profile slack` for the bot) |

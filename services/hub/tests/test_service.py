@@ -114,6 +114,8 @@ async def test_jira_sync_sends_action_items_with_api_key(llm):
     result = await service.send_action_items_to_jira(dry_run=True)
 
     assert result.results[0].status == "created"
+    # The meeting is named, so a caller relying on the "latest meeting" default can tell which one.
+    assert result.message == "'Eng sync': 1 created"
     assert seen["key"] == "secret"
     assert meeting.meeting_id.encode() in seen["body"]
     assert b'"dry_run":true' in seen["body"]
@@ -258,3 +260,42 @@ async def test_ask_gives_the_llm_resolved_action_item_dates(service, llm):
     notes = llm.answer_notes[0]
     assert notes.startswith("Action items - Eng sync:")
     assert "due:" in notes and "owner:" in notes
+
+
+async def test_find_meeting_by_title(service):
+    await service.ingest("Data pipeline sync", MIGRATION)
+    await service.ingest("Design review: onboarding", MARKETING)
+    await service.ingest("Data pipeline sync follow-up", MIGRATION)
+
+    assert (await service.find_meeting("data pipeline sync")).title == "Data pipeline sync"  # exact
+    assert (await service.find_meeting("ONBOARDING")).title == "Design review: onboarding"
+    with pytest.raises(ValueError, match="matches several"):
+        await service.find_meeting("pipeline")
+    with pytest.raises(MeetingNotFoundError):
+        await service.find_meeting("company picnic")
+
+
+async def test_jira_tool_takes_a_meeting_title_instead_of_the_latest(llm):
+    # Regression: an agent asked about one meeting previewed the latest meeting's tickets instead.
+    from mcp import Client
+
+    from meeting_hub.client import unwrap_result
+    from meeting_hub.server import create_server
+
+    sent = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request.read())
+        return httpx.Response(200, json={"message": "1 would create.", "results": []})
+
+    service = _jira_service(llm, handler)
+    await service.ingest("Data pipeline sync", MIGRATION, held_at=datetime(2026, 12, 8, tzinfo=UTC))
+    await service.ingest("Design review", MARKETING, held_at=datetime(2026, 12, 9, tzinfo=UTC))
+    async with Client(create_server(service)) as client:
+        result = unwrap_result(
+            await client.call_tool(
+                "create_jira_tasks", {"meeting_title": "data pipeline", "dry_run": True}
+            )
+        )
+    assert result["message"].startswith("'Data pipeline sync':")
+    assert b"Data pipeline sync" in sent[0]

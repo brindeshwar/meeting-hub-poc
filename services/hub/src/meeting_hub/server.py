@@ -105,12 +105,16 @@ def create_server(service: MeetingService) -> MCPServer:
 
     @mcp.tool(title="Create Jira tasks", annotations=JIRA_WRITE, meta=BLOCK_KIT)
     async def create_jira_tasks(
-        meeting_id: str | None = None, dry_run: bool = False
+        meeting_id: str | None = None, meeting_title: str | None = None, dry_run: bool = False
     ) -> Annotated[CallToolResult, JiraSyncResult]:
-        """Create or update Jira tasks for a meeting's action items (defaults to the latest
-        meeting). Re-running is safe: tasks already created for the same action item are updated,
-        not duplicated. Use `dry_run=true` to preview without touching Jira."""
+        """Create or update Jira tasks for a meeting's action items. Pick the meeting with
+        `meeting_id` or `meeting_title` (its title or a distinctive part of it, e.g. "data pipeline
+        sync"); with neither, the LATEST meeting is used. Re-running is safe: tasks already created
+        for the same action item are updated, not duplicated. Use `dry_run=true` to preview
+        without touching Jira."""
         try:
+            if meeting_id is None and meeting_title:
+                meeting_id = (await service.find_meeting(meeting_title)).meeting_id
             if meeting_id is None:
                 meeting_id = (await service.latest_meeting()).meeting_id
             result = await service.send_action_items_to_jira(meeting_id, dry_run)
