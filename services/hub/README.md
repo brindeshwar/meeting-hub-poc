@@ -31,7 +31,7 @@ Because it is plain MCP, you can also plug it into Claude Desktop, Claude Code o
 | `list_meetings(limit)` / `get_meeting(id)` / `get_latest_meeting()` | Browse stored meetings |
 | `search_meetings(query, limit, meeting_id?)` | Hybrid search (vector + full-text, rank-fused), returns excerpts with scores |
 | `ask_meetings(question, limit, meeting_id?)` | RAG answer with cited sources |
-| `create_jira_tasks(meeting_id?, dry_run?)` | Sends a meeting's action items to the Jira service; safe to re-run |
+| `create_jira_tasks(meeting_id?, meeting_title?, dry_run?)` | Sends a meeting's action items to the Jira service (by id, by title, or the latest); safe to re-run |
 
 Errors (bad input, unknown meeting, LLM or Jira failures) come back as readable MCP tool errors. Nothing
 is silently swallowed or replaced with fallback results.
