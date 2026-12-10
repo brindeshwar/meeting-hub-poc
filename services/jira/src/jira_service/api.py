@@ -23,7 +23,7 @@ app = FastAPI(
         "Creates or updates Jira tasks from meeting action items. Re-sending the same meeting "
         "is idempotent: each action item maps to one ticket via a stable label."
     ),
-    version="0.4.4",
+    version="0.4.5",
 )
 
 

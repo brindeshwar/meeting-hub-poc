@@ -2,7 +2,7 @@
 # Each service is still its own package and runs on its own:  uv run --package <name> <script>
 [project]
 name = "meeting-hub-poc"
-version = "0.4.4"
+version = "0.4.5"
 description = "Meeting Hub POC: MCP hub, Slack agent and Jira task service"
 requires-python = ">=3.12"
 dependencies = ["meeting-common", "meeting-hub", "slack-bot", "jira-task-service"]
