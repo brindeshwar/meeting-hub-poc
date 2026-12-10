@@ -29,7 +29,10 @@ PROMPT = (
 """
     + DEADLINE_RULES
     + """
-Only fill assignee or due_date when the transcript states them; otherwise use null.
+Assignee: the person who committed to the task. When a speaker commits themselves ("Julia: I'll post
+the job ads"), that speaker is the assignee; when someone is asked and agrees ("Eve, can you own it?"
+/ "Eve: Sure"), it is the person asked. Use null only when nobody took the task on.
+Only fill due_date when the transcript states one; otherwise use null.
 Dates are YYYY-MM-DD. An action item is a concrete task someone committed to.
 Return an empty list if there are none."""
 )

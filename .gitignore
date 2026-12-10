@@ -13,3 +13,6 @@ wheels/
 installations/
 .neon
 evals/results/
+
+# Personal notes kept locally, not published
+docs/*.docx
