@@ -10,6 +10,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-10
+
 ### Added
 - `scripts/run_all.py` starts the whole system with one command. It starts the Jira service, the hub
   and the Slack bot in order, each once the previous one is listening, and prefixes their output with
@@ -144,7 +146,8 @@ Before v0.4.0 the services lived in three repos and had their own changelogs, ke
 - The unused `httpx2` dev dependency.
 - `google-genai` and all Gemini code (including the Gemini 3 thought-signature handling).
 
-[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.4...HEAD
+[Unreleased]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.5...HEAD
+[0.4.5]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/brindeshwar/meeting-hub-poc/compare/v0.4.1...v0.4.2
