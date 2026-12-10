@@ -8,19 +8,19 @@
 
 | Check | State | As of |
 |---|---|---|
-| Tests (common 33, hub 65, slack 45, jira 33, e2e 2; Postgres tests need `TEST_DATABASE_URL`) | ✅ passing locally and in CI | 2026-12-10 |
+| Tests (common 33, hub 65, slack 45, jira 33, e2e 2 (now checks warnings); Postgres tests need `TEST_DATABASE_URL`) | ✅ passing locally and in CI | 2026-12-10 |
 | Evals (`evals/run_evals.py`, real models) | ✅ 100 % action items, due dates, answer facts, sources | 2026-12-10 |
 | Lint / format (ruff, one root config) | ✅ clean | 2026-12-09 |
 | Secret scan over the merged history | ✅ clean (Slack installation files and old `.env` removed) | 2026-12-09 |
 | Docker images (built from the repo root) | ✅ build in CI (one required check per service) | 2026-12-09 |
 | Live Groq / NIM / Cloudflare / Neon / Slack | ✅ verified end to end (Slack DM, thread memory, Postgres) | 2026-12-10 |
-| Live Jira | ⛔ not set up yet (done last, by decision) | 2026-12-10 |
+| Live Jira (`brindesharma.atlassian.net`, project `MH`) | ✅ dry run, create, idempotent re-run, Slack preview | 2026-12-10 |
 
 ## Known issues / blockers
 
-1. **No Jira yet.** The old Jira site is gone (1.5 years idle). A new free site, project `MH` and
-   API token are needed (`JIRA_*` in `.env`); until then `create_jira_tasks` fails with a readable
-   error. LangSmith/Langfuse keys are optional and not set.
+1. **Jira site is on a Premium trial** until 2027-01-09, then drops to the Free plan by itself (no
+   card on file). Nothing in the POC needs Premium. LangSmith/Langfuse keys are optional and not set.
+   `MH-1`..`MH-4` are Jira's template samples, not ours.
 2. **Old credentials were compromised:** the first Slack app's tokens and the Google key that were in
    early Slack bot commits. The old Slack apps (`poc_slack`, `ListenLoom`) were deleted on 2026-12-09,
    which revokes their tokens; revoke the old Google key too.
@@ -29,8 +29,7 @@
 
 | # | Item | Notes |
 |---|---|---|
-| 1 | Jira: new free site, project `MH`, token; live `create_jira_tasks` dry run, then a real run | last, by decision |
-| 2 | Upload eval runs as LangSmith/Langfuse experiments | needs their keys; tracing already works |
+| 1 | Upload eval runs as LangSmith/Langfuse experiments | needs their keys; tracing already works |
 | 3 | Chunked extraction for very long transcripts | Groq's free 8K tokens/minute; today a long transcript falls through to NIM |
 | 4 | Pagination / date filters for `list_meetings`; speaker filter in `search_meetings` | carried over from the hub |
 | 5 | Delete-meeting tool | needs a confirmation pattern for agents |
@@ -54,6 +53,17 @@
 | 2026-12-09 | Tests run once per project | each service has its own `tests` package and fakes; renaming them all would churn every test file | one pytest run with renamed test packages |
 
 ## Handoff log
+
+### 2026-12-10: Claude (Opus 5.5) · Jira live
+**Changed:** new free Jira site `brindesharma.atlassian.net` with project `MH` (key renamed from the
+template's `SCRUM`); `JIRA_*` in `.env`. Hub keeps the Jira service's per-ticket warnings; the Slack
+agent always previews Jira questions with `create_jira_tasks(dry_run=true)`.
+
+**Verified live:** smoke test 6/6; MCP `create_jira_tasks` dry run → created `MH-5` (due 2026-12-15,
+`ai-task-*` label) → re-run updated it, no duplicate; "No Jira user matches 'Eve'" warning reaches the
+caller; Slack DM preview calls Jira and shows MH-5 as "would update" with the warning.
+
+**Next:** nothing blocking. Backlog below.
 
 ### 2026-12-10: Claude (Opus 5.5) · Live run, due-date fix, evals, e2e
 **Changed:** NIM fallback is `nvidia/nemotron-3-ultra-550b-a55b` (gpt-oss retired on NIM). Scripts and
